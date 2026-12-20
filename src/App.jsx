@@ -734,7 +734,11 @@ function MyKeysView() {
 // ============================================================
 function VsCodeView({ models }) {
   const baseUrl = `${window.location.origin}/v1`;
-  const firstModel = models[0]?.model_slug || 'no-live-model';
+  const preferredModel =
+    models.find((m) => m.model_slug === 'verve-nova-fast') ||
+    models.find((m) => m.model_slug === 'verve-nova-gemini') ||
+    models[0];
+  const firstModel = preferredModel?.model_slug || 'no-live-model';
 
   const continueYaml = `name: Verve Nova Private AI
 version: 1.0.0
@@ -757,37 +761,136 @@ models:
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Connect VS Code (Agentic Coding)</h2>
+              <h2 className="card-title">Step-by-Step: Connect VS Code (Agentic Coding)</h2>
               <p className="card-desc">
-                Works with <strong>Roo Code</strong>, <strong>Cline</strong>, and <strong>Continue</strong>{' '}
-                extensions.
+                Follow these 5 steps to enable private AI coding with multi-file editing, debugging, and terminal support.
               </p>
             </div>
           </div>
 
-          <div className="form-grid" style={{ marginBottom: 18 }}>
-            <div className="field" style={{ margin: 0 }}>
-              <label>Base URL (OpenAI Compatible)</label>
-              <div className="secret-box mono">
-                <span>{baseUrl}</span>
-                <CopyButton text={baseUrl} />
+          <div className="setup-steps">
+            <div className="setup-step">
+              <div className="setup-num">1</div>
+              <div className="setup-body">
+                <div className="setup-title">Install Visual Studio Code (if not installed)</div>
+                <p className="setup-desc">
+                  Download and install the official free editor for Windows, macOS, or Linux:
+                </p>
+                <a
+                  className="btn btn-sm"
+                  href="https://code.visualstudio.com/download"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Download VS Code ↗
+                </a>
               </div>
             </div>
-            <div className="field" style={{ margin: 0 }}>
-              <label>API Key</label>
-              <div className="secret-box">
-                <span style={{ color: 'var(--text-muted)' }}>Create in "My API Keys" tab (max 2)</span>
+
+            <div className="setup-step">
+              <div className="setup-num">2</div>
+              <div className="setup-body">
+                <div className="setup-title">Create your personal API key</div>
+                <p className="setup-desc">
+                  Go to the <strong>My API Keys</strong> tab in the left sidebar → click <strong>Create API Key</strong> → copy your key (starts with <code className="mono">vn-</code>). Max 2 active keys per employee.
+                </p>
+              </div>
+            </div>
+
+            <div className="setup-step">
+              <div className="setup-num">3</div>
+              <div className="setup-body">
+                <div className="setup-title">Install an Agentic Coding Extension inside VS Code</div>
+                <p className="setup-desc">
+                  Open VS Code → click the <strong>Extensions icon</strong> (left bar, or press <code className="mono">Ctrl+Shift+X</code>) → install <strong>one</strong> of these free extensions:
+                </p>
+                <div className="row-gap" style={{ marginTop: 8 }}>
+                  <a
+                    className="btn btn-sm"
+                    href="https://marketplace.visualstudio.com/items?itemName=RooVeterinaryInc.roo-cline"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Roo Code (Recommended) ↗
+                  </a>
+                  <a
+                    className="btn btn-sm"
+                    href="https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Cline ↗
+                  </a>
+                  <a
+                    className="btn btn-sm"
+                    href="https://marketplace.visualstudio.com/items?itemName=Continue.continue"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Continue ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div className="setup-step">
+              <div className="setup-num">4</div>
+              <div className="setup-body">
+                <div className="setup-title">Paste these exact settings in Roo Code / Cline</div>
+                <p className="setup-desc">
+                  Open the extension icon in VS Code sidebar → click the <strong>Settings (gear)</strong> icon → enter:
+                </p>
+                <div className="kv-box" style={{ marginTop: 10 }}>
+                  <div className="kv-row">
+                    <span>API Provider</span>
+                    <code className="mono">OpenAI Compatible</code>
+                  </div>
+                  <div className="kv-row">
+                    <span>Base URL</span>
+                    <div className="row-gap">
+                      <code className="mono">{baseUrl}</code>
+                      <CopyButton text={baseUrl} label="Copy" />
+                    </div>
+                  </div>
+                  <div className="kv-row">
+                    <span>API Key</span>
+                    <span className="muted-meta">Your personal vn-... key from Step 2</span>
+                  </div>
+                  <div className="kv-row">
+                    <span>Model ID (Recommended)</span>
+                    <div className="row-gap">
+                      <code className="mono">{firstModel}</code>
+                      <CopyButton text={firstModel} label="Copy" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="setup-step">
+              <div className="setup-num">5</div>
+              <div className="setup-body">
+                <div className="setup-title">Save &amp; start coding securely</div>
+                <p className="setup-desc">
+                  Click <strong>Save / Done</strong> inside the extension. Every prompt stays routed through Verve Nova&apos;s private gateway with automatic secret redaction and usage logging.
+                  Work on a Git feature branch and keep manual approval ON for destructive terminal commands.
+                </p>
               </div>
             </div>
           </div>
+        </div>
 
-          <h3 className="card-title" style={{ marginBottom: 10 }}>
-            Live Available Model IDs
-          </h3>
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">Available Model IDs</h2>
+              <p className="card-desc">Switch to any active model below inside your VS Code extension.</p>
+            </div>
+          </div>
           {models.length === 0 ? (
-            <div className="alert alert-error">No live models currently available.</div>
+            <div className="alert alert-error">No active models currently available.</div>
           ) : (
-            <div className="table-wrap" style={{ marginBottom: 18 }}>
+            <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -818,9 +921,14 @@ models:
               </table>
             </div>
           )}
+        </div>
 
-          <div className="card-header" style={{ marginBottom: 8 }}>
-            <h3 className="card-title">Continue (`config.yaml`) Snippet</h3>
+        <div className="card">
+          <div className="card-header" style={{ marginBottom: 10 }}>
+            <div>
+              <h3 className="card-title">Using Continue Extension? (`config.yaml` Snippet)</h3>
+              <p className="card-desc">Paste this inside Continue&apos;s <code className="mono">config.yaml</code> and replace the API key placeholder.</p>
+            </div>
             <CopyButton text={continueYaml} label="Copy YAML" />
           </div>
           <pre className="code-block mono" style={{ margin: 0 }}>
