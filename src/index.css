@@ -1901,6 +1901,8 @@ body {
 }
 
 .vnt-below-composer {
+  position: relative;
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2647,6 +2649,8 @@ a:focus-visible,
 }
 
 .vnt-composer-wrap {
+  position: relative;
+  z-index: 40;
   max-width: 720px;
 }
 
@@ -3218,7 +3222,9 @@ tbody tr:hover td {
   box-shadow:
     0 20px 44px -12px rgba(15, 23, 42, 0.16),
     0 4px 12px rgba(79, 70, 229, 0.08);
-  z-index: 60;
+  z-index: 100;
+  max-height: 290px;
+  overflow-y: auto;
   animation: vnt-menu-in 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
