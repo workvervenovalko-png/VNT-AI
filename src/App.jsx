@@ -1158,11 +1158,40 @@ function KnowledgeBaseView({ isAdmin }) {
 export function VntLoader({ label = 'Loading…', full = false, compact = false }) {
   return (
     <div className={`vnt-loader ${full ? 'vnt-loader-full' : ''} ${compact ? 'vnt-loader-compact' : ''}`}>
-      <div className="vnt-spinner-wrap">
-        <div className="vnt-spinner" />
-        {!compact && <img src="/vnt-logo.png" alt="" className="vnt-spinner-logo" />}
-      </div>
+      <img src="/vnt-logo.png" alt="Verve Nova" className="vnt-fade-logo" />
       {label && <span className="vnt-loader-label">{label}</span>}
+    </div>
+  );
+}
+
+function OverviewSkeleton() {
+  return (
+    <div className="content">
+      <div className="content-narrow">
+        <div className="kpi-grid">
+          {[1, 2, 3, 4].map((i) => (
+            <div className="kpi-card" key={i}>
+              <div className="vnt-skel" style={{ width: '42%', height: 12, marginBottom: 12 }} />
+              <div className="vnt-skel" style={{ width: '58%', height: 28, marginBottom: 8 }} />
+              <div className="vnt-skel" style={{ width: '70%', height: 11 }} />
+            </div>
+          ))}
+        </div>
+        <div className="card" style={{ marginBottom: 18 }}>
+          <div className="vnt-skel" style={{ width: 160, height: 15, marginBottom: 16 }} />
+          <div className="overview-providers-grid">
+            {[1, 2, 3, 4].map((i) => (
+              <div className="vnt-skel" key={i} style={{ width: '100%', height: 58, borderRadius: 10 }} />
+            ))}
+          </div>
+        </div>
+        <div className="card">
+          <div className="vnt-skel" style={{ width: 150, height: 15, marginBottom: 14 }} />
+          {[1, 2, 3].map((i) => (
+            <div className="vnt-skel" key={i} style={{ width: '100%', height: 42, marginBottom: 8, borderRadius: 8 }} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1175,13 +1204,7 @@ function AdminOverview() {
   }, []);
 
   if (!data) {
-    return (
-      <div className="content">
-        <div className="content-narrow">
-          <VntLoader label="Loading workspace overview…" />
-        </div>
-      </div>
-    );
+    return <OverviewSkeleton />;
   }
 
   const { kpis, liveProviders, byUser } = data;
@@ -2172,10 +2195,8 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <div className="brand-row">
-            <div className="brand-mark sm">
-              <img src="/vnt-logo.png" alt="Verve Nova Technologies" />
-            </div>
+          <div className="brand-row" style={{ gap: 10 }}>
+            <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-sidebar-free-logo" />
             <div style={{ minWidth: 0 }}>
               <div className="brand-title">Verve Nova</div>
               <div className="brand-sub">Technologies · Private AI</div>

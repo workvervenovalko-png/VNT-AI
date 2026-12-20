@@ -660,11 +660,8 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
         {modelsLoading ? (
           <div className="vnt-home">
             <div className="vnt-loader vnt-loader-full">
-              <div className="vnt-spinner-wrap">
-                <div className="vnt-spinner" />
-                <img src="/vnt-logo.png" alt="" className="vnt-spinner-logo" />
-              </div>
-              <span className="vnt-loader-label">Connecting to Verve Nova models…</span>
+              <img src="/vnt-logo.png" alt="Verve Nova" className="vnt-fade-logo" />
+              <span className="vnt-loader-label">Connecting to Verve Nova…</span>
             </div>
           </div>
         ) : models.length === 0 ? (
