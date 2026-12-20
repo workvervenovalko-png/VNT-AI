@@ -1,0 +1,16 @@
+# Secrets & runtime data (NEVER commit these!)
+.env
+data/
+*.db
+*.db-shm
+*.db-wal
+*.gguf
+
+# Dependencies & build output
+node_modules/
+dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

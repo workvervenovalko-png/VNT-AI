@@ -1,0 +1,418 @@
+const { db, decryptSecret } = require('./db');
+
+const PROVIDER_META = {
+  groq: {
+    label: 'Groq Cloud',
+    defaultBaseUrl: 'https://api.groq.com/openai/v1',
+    requiresKey: true,
+  },
+  gemini: {
+    label: 'Google Gemini',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    requiresKey: true,
+  },
+  ollama: {
+    label: 'Docker / Local (Ollama)',
+    defaultBaseUrl: 'http://localhost:11434/v1',
+    requiresKey: false,
+  },
+  openai_compat: {
+    label: 'OpenAI-Compatible / Local',
+    defaultBaseUrl: 'http://localhost:11435/v1',
+    requiresKey: false,
+  },
+};
+
+const SECRET_PATTERNS = [
+  /gsk_[A-Za-z0-9]{20,}/g,
+  /AQ\.[A-Za-z0-9_\-]{20,}/g,
+  /sk-[A-Za-z0-9_\-]{20,}/g,
+  /AKIA[0-9A-Z]{16}/g,
+  /vn-[a-f0-9]{24,}/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+];
+
+function redactSecrets(text) {
+  let clean = String(text || '');
+  let redacted = false;
+  for (const re of SECRET_PATTERNS) {
+    if (re.test(clean)) {
+      redacted = true;
+      clean = clean.replace(re, '[REDACTED_SECRET]');
+    }
+    re.lastIndex = 0;
+  }
+  return { text: clean, redacted };
+}
+
+function sanitizeMessages(messages) {
+  let hadSecrets = false;
+  const cleaned = messages.map((m) => {
+    if (typeof m.content === 'string') {
+      const { text, redacted } = redactSecrets(m.content);
+      if (redacted) hadSecrets = true;
+      return { ...m, content: text };
+    }
+    if (Array.isArray(m.content)) {
+      const nextParts = m.content.map((p) => {
+        if (p && p.type === 'text' && typeof p.text === 'string') {
+          const { text, redacted } = redactSecrets(p.text);
+          if (redacted) hadSecrets = true;
+          return { ...p, text };
+        }
+        return p;
+      });
+      return { ...m, content: nextParts };
+    }
+    return m;
+  });
+  return { messages: cleaned, hadSecrets };
+}
+
+// Extract city name for weather queries (supports English & Hinglish)
+function extractWeatherCity(query) {
+  const text = String(query || '').trim();
+  if (!/(weather|mausam|temperature|temp\b|forecast|barish|rain|climate|garmi|sardi|thand)/i.test(text)) {
+    return null;
+  }
+  const patterns = [
+    /(?:weather|mausam|temperature|temp|forecast)\s+(?:in|of|at|for)\s+([a-zA-Z\s]{2,30})/i,
+    /([a-zA-Z]{3,25})\s+(?:ka|ki|ke|me|mein)?\s*(?:weather|mausam|temperature|temp|forecast)/i,
+    /(?:aaj|today|now|current)\s+([a-zA-Z]{3,25})\s+(?:ka|ki|ke)?\s*(?:weather|mausam|temperature|temp)/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      const cleaned = m[1]
+        .replace(/\b(today|now|aaj|kal|kaisa|hai|kya|what|is|the|ka|ki|ke|mein|me|batao|btao)\b/gi, '')
+        .trim();
+      if (cleaned.length >= 2) return cleaned;
+    }
+  }
+  return 'Noida';
+}
+
+async function fetchLiveWeather(city) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const url = `https://wttr.in/${encodeURIComponent(city)}?format=j1`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const cur = data?.current_condition?.[0];
+    const today = data?.weather?.[0];
+    const area = data?.nearest_area?.[0]?.areaName?.[0]?.value || city;
+    if (!cur) return null;
+    return {
+      title: `Live Weather — ${area}`,
+      url: `https://wttr.in/${encodeURIComponent(city)}`,
+      snippet: `Current temperature: ${cur.temp_C}°C (feels like ${cur.FeelsLikeC}°C), Condition: ${cur.weatherDesc?.[0]?.value || 'N/A'}, Humidity: ${cur.humidity}%, Wind: ${cur.windspeedKmph} km/h. Today range: ${today?.mintempC ?? '?'}°C – ${today?.maxtempC ?? '?'}°C.`,
+    };
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+async function fetchWikipediaSearch(query, maxResults = 4) {
+  const cleanQ = query
+    .replace(/\b(aaj|kal|kaisa|kya|hai|batao|btao|ka|ki|ke|mein|me|what|is|the|who|won|tell|about)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleanQ.length < 2) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQ)}&format=json&srlimit=${maxResults}`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'VerveNovaPrivateAI/1.0' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const items = data?.query?.search || [];
+    return items.map((it) => ({
+      title: it.title,
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(it.title).replace(/ /g, '_'))}`,
+      snippet: String(it.snippet || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+    }));
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+// Privacy-safe live lookup (zero CAPTCHA bypasses; query is secret-redacted first)
+async function performWebSearch(rawQuery, maxResults = 5) {
+  const { text: cleanQuery } = redactSecrets(String(rawQuery || '').trim());
+  const q = cleanQuery.replace(/\s+/g, ' ').slice(0, 180);
+  if (!q || q.includes('[REDACTED_SECRET]')) return [];
+
+  const results = [];
+
+  // 1. Live weather via wttr.in (verified real-time!)
+  const city = extractWeatherCity(q);
+  if (city) {
+    const weather = await fetchLiveWeather(city);
+    if (weather) results.push(weather);
+  }
+
+  // 2. Wikipedia API factual search (verified real-time, zero CAPTCHA)
+  const wiki = await fetchWikipediaSearch(q, Math.max(2, maxResults - results.length));
+  results.push(...wiki);
+
+  return results.slice(0, maxResults);
+}
+
+async function performDeepSearch(query) {
+  const queries = [
+    query,
+    `${query} latest details`,
+    `${query} analysis summary`,
+  ];
+  const batches = await Promise.all(queries.map((q) => performWebSearch(q, 4)));
+  const seen = new Set();
+  const merged = [];
+  for (const list of batches) {
+    for (const item of list) {
+      if (!seen.has(item.url)) {
+        seen.add(item.url);
+        merged.push(item);
+      }
+      if (merged.length >= 9) return merged;
+    }
+  }
+  return merged;
+}
+
+function shouldAutoWebSearch(message, companyDocsMatched) {
+  if (companyDocsMatched) return false;
+  const text = String(message || '').trim().toLowerCase();
+  if (text.length < 8) return false;
+  // Skip trivial greetings
+  if (/^(hi|hii+|hello|hey|thanks|thank you|ok|okay|bye|good morning|good evening)[!.\s]*$/i.test(text)) {
+    return false;
+  }
+  // Strong signals for live/current web lookup
+  if (/(today|yesterday|latest|news|match|score|won|price|weather|current|2025|2026|2027|who is|release|update|stock|rate|live|near me|search|find)/i.test(text)) {
+    return true;
+  }
+  // Any real factual question not covered by company docs
+  return text.includes('?') || text.split(/\s+/).length >= 5;
+}
+
+async function checkOllamaStatus(baseUrl = 'http://localhost:11434') {
+  const root = String(baseUrl).replace(/\/v1\/?$/, '').replace(/\/$/, '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(`${root}/api/tags`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return { available: false, models: [] };
+    const data = await res.json();
+    const models = Array.isArray(data.models) ? data.models.map((m) => m.name) : [];
+    return { available: true, models };
+  } catch {
+    clearTimeout(timer);
+    return { available: false, models: [] };
+  }
+}
+
+async function getAvailableProviders(includeDisabled = false) {
+  const rows = includeDisabled
+    ? db.prepare('SELECT * FROM providers ORDER BY id ASC').all()
+    : db.prepare('SELECT * FROM providers WHERE enabled = 1 ORDER BY id ASC').all();
+
+  const ollamaStatusCache = new Map();
+  const results = [];
+
+  for (const row of rows) {
+    const meta = PROVIDER_META[row.provider_type] || PROVIDER_META.openai_compat;
+    const rawKey = decryptSecret(row.api_key_encrypted);
+    let available = true;
+    let statusNote = 'Configured';
+
+    if (meta.requiresKey && !rawKey) {
+      available = false;
+      statusNote = 'API key missing';
+    } else if (row.provider_type === 'ollama') {
+      const key = row.base_url || meta.defaultBaseUrl;
+      if (!ollamaStatusCache.has(key)) {
+        ollamaStatusCache.set(key, await checkOllamaStatus(key));
+      }
+      const st = ollamaStatusCache.get(key);
+      available = st.available;
+      statusNote = st.available
+        ? st.models.length
+          ? `Online (${st.models.length} local model${st.models.length > 1 ? 's' : ''})`
+          : 'Online'
+        : 'Offline / not reachable';
+    }
+
+    if (!includeDisabled && !available) continue;
+
+    results.push({
+      ...row,
+      provider_label: meta.label,
+      available,
+      status_note: statusNote,
+      has_key: Boolean(rawKey),
+    });
+  }
+
+  return results;
+}
+
+function getProviderBySlug(slug) {
+  return db
+    .prepare('SELECT * FROM providers WHERE model_slug = ? AND enabled = 1')
+    .get(String(slug || ''));
+}
+
+async function testProviderConnection(row) {
+  const rawKey = decryptSecret(row.api_key_encrypted);
+  const meta = PROVIDER_META[row.provider_type] || PROVIDER_META.openai_compat;
+  const baseUrl = String(row.base_url || meta.defaultBaseUrl).replace(/\/$/, '');
+
+  if (row.provider_type === 'ollama') {
+    const st = await checkOllamaStatus(baseUrl);
+    return {
+      ok: st.available,
+      message: st.available
+        ? `Ollama online. Detected models: ${st.models.join(', ') || 'none pulled yet'}`
+        : `Cannot reach Ollama at ${baseUrl}. Start Ollama first.`,
+    };
+  }
+
+  if (meta.requiresKey && !rawKey) {
+    return { ok: false, message: 'No API key configured.' };
+  }
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (rawKey) headers.Authorization = `Bearer ${rawKey}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: row.upstream_model,
+        messages: [{ role: 'user', content: 'Reply with OK only.' }],
+        max_tokens: 8,
+        temperature: 0,
+      }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      const errText = await res.text();
+      return { ok: false, message: `HTTP ${res.status}: ${errText.slice(0, 200)}` };
+    }
+    return { ok: true, message: `Connected successfully (${row.upstream_model})` };
+  } catch (err) {
+    clearTimeout(timer);
+    return { ok: false, message: err.message || 'Connection failed' };
+  }
+}
+
+async function callUpstreamChat({ providerRow, messages, stream = false, temperature = 0.3, max_tokens, tools, tool_choice }) {
+  const rawKey = decryptSecret(providerRow.api_key_encrypted);
+  const meta = PROVIDER_META[providerRow.provider_type] || PROVIDER_META.openai_compat;
+  const baseUrl = String(providerRow.base_url || meta.defaultBaseUrl).replace(/\/$/, '');
+
+  if (meta.requiresKey && !rawKey) {
+    throw new Error(`Provider "${providerRow.display_name}" has no API key configured.`);
+  }
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (rawKey) headers.Authorization = `Bearer ${rawKey}`;
+
+  const body = {
+    model: providerRow.upstream_model,
+    messages,
+    stream: Boolean(stream),
+    temperature,
+  };
+  if (max_tokens) body.max_tokens = max_tokens;
+  if (tools) body.tools = tools;
+  if (tool_choice) body.tool_choice = tool_choice;
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    const err = new Error(`Upstream error (${res.status}): ${errText.slice(0, 300)}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  return res;
+}
+
+function retrieveCompanyContext(query, userRole, userDepartment, limit = 3) {
+  const allowedDepts =
+    userRole === 'admin'
+      ? null
+      : ['all', String(userDepartment || 'general').toLowerCase()];
+
+  const docs = db.prepare('SELECT id, title, category, department, content FROM knowledge_docs').all();
+  const visible = allowedDepts
+    ? docs.filter((d) => allowedDepts.includes(String(d.department).toLowerCase()))
+    : docs;
+
+  if (!visible.length) return [];
+
+  const qLower = String(query || '').toLowerCase();
+  const explicitCompanyCue = /(verve|nova|udyam|puneet|policy|confidential|onboarding|api key|vs code|roo code|cline|knowledge base|deployment|company|our |employee|internal)/i.test(qLower);
+
+  const stopWords = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'man', 'new', 'now', 'old', 'see', 'two', 'way', 'who', 'boy', 'did', 'its', 'let', 'put', 'say', 'she', 'too', 'use', 'what', 'kya', 'hai', 'aaj', 'kal', 'kaisa', 'weather', 'mausam', 'noida', 'india', 'delhi', 'mumbai']);
+  const tokens = qLower
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !stopWords.has(w));
+
+  if (!explicitCompanyCue && tokens.length === 0) return [];
+
+  const scored = visible.map((d) => {
+    const hay = `${d.title} ${d.category} ${d.content}`.toLowerCase();
+    let uniqueMatches = 0;
+    let score = 0;
+    for (const t of new Set(tokens)) {
+      if (hay.includes(t)) {
+        uniqueMatches += 1;
+        score += hay.split(t).length - 1;
+      }
+    }
+    return { doc: d, score, uniqueMatches };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored
+    .filter((s) => (explicitCompanyCue ? s.score > 0 : s.uniqueMatches >= 2))
+    .slice(0, limit)
+    .map((s) => s.doc);
+}
+
+module.exports = {
+  PROVIDER_META,
+  redactSecrets,
+  sanitizeMessages,
+  performWebSearch,
+  performDeepSearch,
+  shouldAutoWebSearch,
+  checkOllamaStatus,
+  getAvailableProviders,
+  getProviderBySlug,
+  testProviderConnection,
+  callUpstreamChat,
+  retrieveCompanyContext,
+};
