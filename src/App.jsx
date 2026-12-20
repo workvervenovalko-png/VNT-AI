@@ -1151,6 +1151,18 @@ function KnowledgeBaseView({ isAdmin }) {
 // ============================================================
 // ADMIN: OVERVIEW
 // ============================================================
+export function VntLoader({ label = 'Loading…', full = false, compact = false }) {
+  return (
+    <div className={`vnt-loader ${full ? 'vnt-loader-full' : ''} ${compact ? 'vnt-loader-compact' : ''}`}>
+      <div className="vnt-spinner-wrap">
+        <div className="vnt-spinner" />
+        {!compact && <img src="/vnt-logo.png" alt="" className="vnt-spinner-logo" />}
+      </div>
+      {label && <span className="vnt-loader-label">{label}</span>}
+    </div>
+  );
+}
+
 function AdminOverview() {
   const [data, setData] = useState(null);
 
@@ -1161,8 +1173,8 @@ function AdminOverview() {
   if (!data) {
     return (
       <div className="content">
-        <div className="content-narrow" style={{ color: 'var(--text-muted)' }}>
-          Loading overview…
+        <div className="content-narrow">
+          <VntLoader label="Loading workspace overview…" />
         </div>
       </div>
     );
@@ -2075,13 +2087,17 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [tab, setTab] = useState('chat');
   const [models, setModels] = useState([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
 
   const loadModels = async () => {
+    setModelsLoading(true);
     try {
       const data = await apiFetch('/api/models');
       setModels(data.models || []);
     } catch {
       setModels([]);
+    } finally {
+      setModelsLoading(false);
     }
   };
 
@@ -2114,7 +2130,7 @@ export default function App() {
   if (booting) {
     return (
       <div className="auth-page">
-        <div style={{ color: 'var(--text-muted)' }}>Loading Verve Nova Portal…</div>
+        <VntLoader label="Starting Verve Nova Workspace…" full />
       </div>
     );
   }
@@ -2139,6 +2155,7 @@ export default function App() {
       <ChatWorkspace
         user={user}
         models={models}
+        modelsLoading={modelsLoading}
         onBackToPortal={() => {
           window.location.href = '/';
         }}

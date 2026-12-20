@@ -2378,3 +2378,124 @@ a:focus-visible,
 .setup-desc:last-child {
   margin-bottom: 0;
 }
+
+/* ============================================================
+   SLEEK VNT GRADIENT LOADERS & TYPING DOTS
+   ============================================================ */
+.vnt-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 64px 20px;
+}
+
+.vnt-loader-full {
+  padding: 40px 20px;
+}
+
+.vnt-loader-compact {
+  flex-direction: row;
+  padding: 16px;
+  gap: 10px;
+}
+
+.vnt-spinner-wrap {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vnt-loader-compact .vnt-spinner-wrap {
+  width: 22px;
+  height: 22px;
+}
+
+.vnt-spinner {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid #ececf6;
+  border-top-color: #0090ff;
+  border-right-color: #6d3cf5;
+  animation: vnt-spin 0.85s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+
+.vnt-spinner-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  animation: vnt-breathe 1.6s ease-in-out infinite;
+}
+
+.vnt-loader-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  letter-spacing: -0.01em;
+}
+
+.vnt-thinking-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.vnt-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vnt-typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vnt-grad);
+  animation: vnt-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.vnt-typing-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.vnt-typing-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.vnt-status-dot.loading {
+  animation: vnt-breathe 1s ease-in-out infinite;
+}
+
+@keyframes vnt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vnt-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes vnt-dot-bounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}

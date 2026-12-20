@@ -80,7 +80,7 @@ function MessageBody({ content }) {
   );
 }
 
-export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }) {
+export default function ChatWorkspace({ user, models, modelsLoading = false, onBackToPortal, onLogout }) {
   const [conversations, setConversations] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -555,13 +555,23 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
 
           <div className="row-gap">
             <div className="vnt-plan-pill">
-              <span className="vnt-status-dot" />
-              <span>Private AI · {models.length} live</span>
+              <span className={`vnt-status-dot ${modelsLoading ? 'loading' : ''}`} />
+              <span>{modelsLoading ? 'Connecting…' : `Private AI · ${models.length} active`}</span>
             </div>
           </div>
         </div>
 
-        {models.length === 0 ? (
+        {modelsLoading ? (
+          <div className="vnt-home">
+            <div className="vnt-loader vnt-loader-full">
+              <div className="vnt-spinner-wrap">
+                <div className="vnt-spinner" />
+                <img src="/vnt-logo.png" alt="" className="vnt-spinner-logo" />
+              </div>
+              <span className="vnt-loader-label">Connecting to Verve Nova models…</span>
+            </div>
+          </div>
+        ) : models.length === 0 ? (
           <div className="vnt-home">
             <div className="alert alert-error" style={{ maxWidth: 460 }}>
               No AI providers are currently live. Open <strong>Admin Portal → Providers &amp; Models</strong>{' '}
@@ -661,16 +671,21 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
                         <img src="/vnt-logo.png" alt="" className="vnt-ai-icon" />
                         <span>Verve Nova AI</span>
                       </div>
-                      <div className="vnt-thinking-pulse">
-                        {mode === 'deep_search'
-                          ? 'Researching across live sources…'
-                          : mode === 'web_search'
-                          ? 'Searching the web…'
-                          : mode === 'thinking'
-                          ? 'Thinking step by step…'
-                          : mode === 'plan'
-                          ? 'Drafting structured plan…'
-                          : 'Thinking…'}
+                      <div className="vnt-thinking-row">
+                        <div className="vnt-typing-dots">
+                          <span />
+                          <span />
+                          <span />
+                        </div>
+                        <span className="vnt-thinking-pulse">
+                          {mode === 'deep_search'
+                            ? 'Researching across live sources…'
+                            : mode === 'thinking'
+                            ? 'Thinking step by step…'
+                            : mode === 'plan'
+                            ? 'Drafting structured plan…'
+                            : 'Thinking…'}
+                        </span>
                       </div>
                     </div>
                   </div>
