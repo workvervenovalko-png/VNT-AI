@@ -19,6 +19,7 @@ import {
   BookOpen,
   ChevronDown,
   PanelLeft,
+  Cpu,
 } from 'lucide-react';
 import { apiFetch } from './api';
 
@@ -181,6 +182,7 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
   const [selectedModel, setSelectedModel] = useState('');
   const [mode, setMode] = useState('normal');
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [useCompanyContext, setUseCompanyContext] = useState(true);
   const [autoWebSearch, setAutoWebSearch] = useState(true);
   const [attachments, setAttachments] = useState([]);
@@ -191,11 +193,13 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
   const fileInputRef = useRef(null);
   const searchInputRef = useRef(null);
   const modeMenuRef = useRef(null);
+  const modelMenuRef = useRef(null);
 
   const firstName = String(user?.name || 'there').trim().split(/\s+/)[0];
   const initial = firstName.charAt(0).toUpperCase() || 'V';
   const currentMode = MODES.find((m) => m.id === mode) || MODES[0];
   const CurrentModeIcon = currentMode.icon;
+  const currentModel = models.find((m) => m.model_slug === selectedModel) || models[0] || null;
 
   useEffect(() => {
     if (models.length && !selectedModel) {
@@ -213,6 +217,9 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
     const onDocClick = (e) => {
       if (modeMenuRef.current && !modeMenuRef.current.contains(e.target)) {
         setModeMenuOpen(false);
+      }
+      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target)) {
+        setModelMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -512,19 +519,51 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
           <span>Company Knowledge</span>
         </button>
 
-        <div className="vnt-model-wrap">
-          <select
-            className="vnt-model-select"
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
+        <div className="vnt-model-dropdown" ref={modelMenuRef}>
+          <button
+            type="button"
+            className={`vnt-model-trigger ${modelMenuOpen ? 'is-open' : ''}`}
             disabled={models.length === 0}
+            onClick={() => setModelMenuOpen((v) => !v)}
           >
-            {models.map((m) => (
-              <option key={m.model_slug} value={m.model_slug}>
-                {m.display_name}
-              </option>
-            ))}
-          </select>
+            <Cpu size={13} className="vnt-model-trigger-icon" />
+            <span className="vnt-model-trigger-name">
+              {currentModel?.display_name || 'Select model'}
+            </span>
+            <ChevronDown size={13} className={`vnt-model-chev ${modelMenuOpen ? 'is-open' : ''}`} />
+          </button>
+
+          {modelMenuOpen && (
+            <div className={`vnt-model-menu ${messages.length > 0 ? 'open-up' : 'open-down'}`}>
+              <div className="vnt-model-menu-head">Select AI Model</div>
+              {models.map((m) => {
+                const isSelected = m.model_slug === selectedModel;
+                const isLocal = m.provider_type === 'ollama' || m.provider_type === 'openai_compat';
+                return (
+                  <button
+                    key={m.model_slug}
+                    type="button"
+                    className={`vnt-model-option ${isSelected ? 'selected' : ''}`}
+                    onClick={() => {
+                      setSelectedModel(m.model_slug);
+                      setModelMenuOpen(false);
+                    }}
+                  >
+                    <div className={`vnt-model-opt-icon ${isLocal ? 'is-local' : ''}`}>
+                      <Cpu size={13} />
+                    </div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="vnt-model-opt-title">{m.display_name}</div>
+                      <div className="vnt-model-opt-sub">
+                        {m.provider_label} · <code className="mono">{m.model_slug}</code>
+                      </div>
+                    </div>
+                    {isSelected && <Check size={14} className="vnt-model-check" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
