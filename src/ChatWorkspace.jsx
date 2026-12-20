@@ -61,6 +61,90 @@ function renderInline(text) {
   });
 }
 
+function renderMarkdownBlock(block, keyPrefix) {
+  const lines = String(block || '').split('\n');
+  const elements = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    // Markdown table
+    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:\-|]+\|$/.test(lines[i + 1].trim())) {
+      const parseRow = (row) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const headers = parseRow(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        rows.push(parseRow(lines[i]));
+        i += 1;
+      }
+      elements.push(
+        <div key={`${keyPrefix}-t-${i}`} className="vnt-md-table-wrap">
+          <table className="vnt-md-table">
+            <thead>
+              <tr>
+                {headers.map((h, hi) => (
+                  <th key={hi}>{renderInline(h)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri}>
+                  {r.map((cell, ci) => (
+                    <td key={ci}>{renderInline(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      elements.push(<hr key={`${keyPrefix}-hr-${i}`} className="vnt-md-hr" />);
+      i += 1;
+      continue;
+    }
+
+    // Heading (#, ##, ###)
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      elements.push(
+        <div key={`${keyPrefix}-h-${i}`} className="vnt-md-heading">
+          {renderInline(hMatch[2])}
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    if (trimmed === '') {
+      elements.push(<div key={`${keyPrefix}-sp-${i}`} style={{ height: 6 }} />);
+    } else {
+      elements.push(
+        <div key={`${keyPrefix}-p-${i}`} className="vnt-md-line">
+          {renderInline(line)}
+        </div>
+      );
+    }
+    i += 1;
+  }
+
+  return elements;
+}
+
 function MessageBody({ content }) {
   const parts = String(content || '').split(/(```[\s\S]*?```)/g);
   return (
@@ -74,7 +158,7 @@ function MessageBody({ content }) {
             </pre>
           );
         }
-        return <span key={idx}>{renderInline(part)}</span>;
+        return <React.Fragment key={idx}>{renderMarkdownBlock(part, idx)}</React.Fragment>;
       })}
     </div>
   );

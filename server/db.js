@@ -266,6 +266,7 @@ function seedDatabase() {
         '- Never reveal, repeat, or ask users to share raw API keys, passwords, database credentials, or private client secrets.',
         '- Only reference internal company context provided to you in this session. Never fabricate metrics, financials, client names, or legal guarantees.',
         '- When answering coding questions, produce clean, secure, production-ready code following best practices.',
+        '- Language rule: Always match the user\'s script. If the user writes in English, reply in English. If the user writes in Hinglish (Hindi in Roman/English letters, e.g., "aaj weather kaisa hai"), reply in clean Roman Hinglish (NEVER Devanagari script). Only reply in Devanagari Hindi if the user writes in Devanagari or explicitly asks for it.',
         '- Keep responses concise, structured, and professional.',
       ].join('\n')
     );

@@ -2499,3 +2499,57 @@ a:focus-visible,
     opacity: 1;
   }
 }
+
+/* Clean markdown elements inside AI replies */
+.vnt-ai-body {
+  white-space: normal;
+}
+
+.vnt-md-line {
+  line-height: 1.7;
+  margin-bottom: 2px;
+}
+
+.vnt-md-heading {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #141413;
+  margin: 12px 0 4px;
+}
+
+.vnt-md-hr {
+  border: none;
+  border-top: 1px solid #ececf3;
+  margin: 14px 0;
+}
+
+.vnt-md-table-wrap {
+  overflow-x: auto;
+  margin: 10px 0;
+  border: 1px solid #e8e9f0;
+  border-radius: 9px;
+}
+
+.vnt-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.vnt-md-table th {
+  background: #f7f7fb;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  color: #3f3f46;
+}
+
+.vnt-md-table td,
+.vnt-md-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid #ececf3;
+}
+
+.vnt-md-table tr:last-child td {
+  border-bottom: none;
+}
