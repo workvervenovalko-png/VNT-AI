@@ -828,44 +828,56 @@ models:
             <div className="setup-step">
               <div className="setup-num">4</div>
               <div className="setup-body">
-                <div className="setup-title">Paste these exact settings in Cline</div>
+                <div className="setup-title">Configure Cline (Welcome Screen)</div>
                 <p className="setup-desc">
-                  Open the extension icon in VS Code sidebar → click the <strong>Settings (gear)</strong> icon → enter:
+                  Open the <strong>Cline</strong> icon in VS Code&apos;s left sidebar. On the <em>Welcome to Cline</em> screen (or via the Settings gear icon), fill these <strong>4 exact fields</strong>:
                 </p>
                 <div className="kv-box" style={{ marginTop: 10 }}>
                   <div className="kv-row">
-                    <span>API Provider</span>
-                    <code className="mono">OpenAI Compatible</code>
+                    <span>1. API Provider</span>
+                    <span style={{ color: '#141413' }}>
+                      Change <code className="mono">OpenRouter</code> → <code className="mono">OpenAI Compatible</code>
+                    </span>
                   </div>
                   <div className="kv-row">
-                    <span>Base URL</span>
+                    <span>2. Base URL</span>
                     <div className="row-gap">
                       <code className="mono">{baseUrl}</code>
                       <CopyButton text={baseUrl} label="Copy" />
                     </div>
                   </div>
                   <div className="kv-row">
-                    <span>API Key</span>
-                    <span className="muted-meta">Your personal vn-... key from Step 2</span>
+                    <span>3. API Key</span>
+                    <span className="muted-meta">Paste your personal vn-... key from My API Keys</span>
                   </div>
                   <div className="kv-row">
-                    <span>Model ID (Recommended)</span>
+                    <span>4. Model ID</span>
                     <div className="row-gap">
                       <code className="mono">{firstModel}</code>
                       <CopyButton text={firstModel} label="Copy" />
                     </div>
                   </div>
                 </div>
+                <p className="setup-desc" style={{ marginTop: 8 }}>
+                  <strong>Which Model ID?</strong>{' '}
+                  <code className="mono">verve-nova-fast</code> (Groq 120B — best coding &amp; reasoning) ·{' '}
+                  <code className="mono">verve-nova-qwen</code> (Qwen 27B — fast) ·{' '}
+                  <code className="mono">verve-nova-gemini</code> (Gemini Flash — multimodal) ·{' '}
+                  <code className="mono">verve-nova-local</code> (offline Docker 1.5B).
+                </p>
               </div>
             </div>
 
             <div className="setup-step">
               <div className="setup-num">5</div>
               <div className="setup-body">
-                <div className="setup-title">Save &amp; start coding securely</div>
+                <div className="setup-title">Click &ldquo;Continue&rdquo; &amp; run your first coding task</div>
                 <p className="setup-desc">
-                  Click <strong>Save / Done</strong> inside the extension. Every prompt stays routed through Verve Nova&apos;s private gateway with automatic secret redaction and usage logging.
-                  Work on a Git feature branch and keep manual approval ON for destructive terminal commands.
+                  Click the blue <strong>Continue</strong> (or <strong>Save / Done</strong>) button in Cline. Test it by typing:{' '}
+                  <code className="mono">Create a modern responsive portfolio index.html</code>.
+                </p>
+                <p className="setup-desc">
+                  <strong>Safety rule:</strong> Always work on a Git feature branch and keep manual approval ON for terminal commands that delete files or touch databases. Every request stays routed through Verve Nova&apos;s private gateway with secret redaction &amp; usage tracking.
                 </p>
               </div>
             </div>
