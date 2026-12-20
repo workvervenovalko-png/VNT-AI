@@ -146,23 +146,53 @@ async function fetchWikipediaSearch(query, maxResults = 4) {
   }
 }
 
-async function fetchTavilySearch(query, maxResults = 5, deep = false) {
+function normalizeSearchQuery(rawQuery) {
+  const now = new Date();
+  const fmt = (d) =>
+    d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const todayStr = fmt(now);
+  const yest = new Date(now.getTime() - 86400000);
+  const yestStr = fmt(yest);
+
+  const original = String(rawQuery || '').trim();
+  const isRecent = /(kal|aaj|yesterday|today|latest|recent|live|score|match|news|won|bnaye|banaye|mare|maare|abhi|current)/i.test(
+    original
+  );
+
+  let q = original
+    .replace(/\b(kal|yesterday)\b/gi, yestStr)
+    .replace(/\b(aaj|today)\b/gi, todayStr)
+    .replace(/\b(ne|ke|ka|ki|me|mein|aur|the|tha|thi|hai|hain|kya|kitne|kitna|kaisa|batao|btao|bnaye|banaye|mare|maare|hua|hue)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (/(run|score|match|cricket|virat|rohit|india|ipl|odi|t20|test)/i.test(original)) {
+    q = `${q} cricket match scorecard`.trim();
+  }
+
+  return { query: q || original, isRecent };
+}
+
+async function fetchTavilySearch(query, maxResults = 5, deep = false, isRecent = false) {
   const apiKey = process.env.TAVILY_API_KEY || '';
   if (!apiKey) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
+    const payload = {
+      api_key: apiKey,
+      query,
+      search_depth: deep ? 'advanced' : 'basic',
+      max_results: maxResults,
+      include_answer: true,
+    };
+    if (isRecent) payload.time_range = 'week';
+
     const res = await fetch('https://api.tavily.com/search', {
       method: 'POST',
       signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        api_key: apiKey,
-        query,
-        search_depth: deep ? 'advanced' : 'basic',
-        max_results: maxResults,
-        include_answer: true,
-      }),
+      body: JSON.stringify(payload),
     });
     clearTimeout(timer);
     if (!res.ok) return [];
@@ -248,14 +278,19 @@ async function performWebSearch(rawQuery, maxResults = 5, deep = false) {
     if (weather) results.push(weather);
   }
 
-  // 2. Primary: Tavily AI Search
-  const tavily = await fetchTavilySearch(q, maxResults, deep);
+  const { query: searchQ, isRecent } = normalizeSearchQuery(q);
+
+  // 2. Primary: Tavily AI Search (time-filtered for recent queries!)
+  let tavily = await fetchTavilySearch(searchQ, maxResults, deep, isRecent);
+  if (tavily.length === 0 && isRecent) {
+    tavily = await fetchTavilySearch(searchQ, maxResults, deep, false);
+  }
   if (tavily.length > 0) {
     return [...results, ...tavily].slice(0, deep ? 10 : maxResults + results.length);
   }
 
   // 3. Secondary: Serper (Real Google Search JSON API)
-  const serper = await fetchSerperSearch(q, maxResults);
+  const serper = await fetchSerperSearch(searchQ, maxResults);
   if (serper.length > 0) {
     return [...results, ...serper].slice(0, deep ? 10 : maxResults + results.length);
   }
