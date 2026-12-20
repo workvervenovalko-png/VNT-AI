@@ -383,6 +383,20 @@ app.post('/api/chat', requireAuth, async (req, res) => {
 
     const ts = nowIso();
     const displayPrompt = userMessage || `Analyze attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
+    if (convId) {
+      const owned = db
+        .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
+        .get(convId, req.user.id);
+      if (owned) {
+        db.prepare('UPDATE conversations SET model_slug = ?, updated_at = ? WHERE id = ?').run(
+          modelSlug,
+          ts,
+          convId
+        );
+      } else {
+        convId = null; // Conversation was deleted/stale — transparently start a fresh one
+      }
+    }
     if (!convId) {
       const title = displayPrompt.slice(0, 52) + (displayPrompt.length > 52 ? '…' : '');
       const info = db
@@ -391,16 +405,6 @@ app.post('/api/chat', requireAuth, async (req, res) => {
         )
         .run(req.user.id, title, modelSlug, ts, ts);
       convId = Number(info.lastInsertRowid);
-    } else {
-      const owned = db
-        .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
-        .get(convId, req.user.id);
-      if (!owned) return res.status(404).json({ error: 'Conversation not found' });
-      db.prepare('UPDATE conversations SET model_slug = ?, updated_at = ? WHERE id = ?').run(
-        modelSlug,
-        ts,
-        convId
-      );
     }
 
     // Separate text/code files and images

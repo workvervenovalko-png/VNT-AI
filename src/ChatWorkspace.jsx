@@ -23,9 +23,8 @@ import {
 import { apiFetch } from './api';
 
 const MODES = [
-  { id: 'normal', label: 'Chat', icon: MessageSquare, hint: 'Normal chat (auto web search fallback)' },
-  { id: 'web_search', label: 'Web Search', icon: Globe, hint: 'Search live web for current answers' },
-  { id: 'deep_search', label: 'Deep Search', icon: Sparkles, hint: 'Multi-query research with citations' },
+  { id: 'normal', label: 'Chat', icon: MessageSquare, hint: 'General conversation & daily work' },
+  { id: 'deep_search', label: 'Deep Search', icon: Sparkles, hint: 'Multi-source web research with citations' },
   { id: 'thinking', label: 'Thinking', icon: Brain, hint: 'Step-by-step reasoning before answering' },
   { id: 'plan', label: 'Plan', icon: ListChecks, hint: 'Structured action plan & checklist' },
 ];
@@ -109,7 +108,13 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
 
   useEffect(() => {
     if (models.length && !selectedModel) {
-      setSelectedModel(models[0].model_slug);
+      // Prefer flagship cloud model (Groq 120B / Gemini / Qwen) over tiny local 1.5B by default
+      const preferred =
+        models.find((m) => m.model_slug === 'verve-nova-fast') ||
+        models.find((m) => m.model_slug === 'verve-nova-gemini') ||
+        models.find((m) => !String(m.model_slug).includes('local')) ||
+        models[0];
+      setSelectedModel(preferred.model_slug);
     }
   }, [models, selectedModel]);
 
@@ -299,9 +304,7 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
 
         <textarea
           placeholder={
-            mode === 'web_search'
-              ? 'Search the live web and ask anything…'
-              : mode === 'deep_search'
+            mode === 'deep_search'
               ? 'Enter a topic for deep multi-source research…'
               : mode === 'thinking'
               ? 'Ask a complex question for step-by-step thinking…'
@@ -377,6 +380,20 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              className={`vnt-mode-trigger ${autoWebSearch ? 'is-active' : ''}`}
+              onClick={() => setAutoWebSearch((v) => !v)}
+              title={
+                autoWebSearch
+                  ? 'Auto Web Search is ON — searches live web when not in company docs (click to turn off)'
+                  : 'Auto Web Search is OFF — click to enable live web fallback'
+              }
+            >
+              <Globe size={13} />
+              <span>Web {autoWebSearch ? 'ON' : 'OFF'}</span>
+            </button>
           </div>
 
           <button
@@ -392,24 +409,14 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
       </div>
 
       <div className="vnt-below-composer">
-        <div className="row-gap" style={{ gap: 14 }}>
-          <label className="vnt-toggle-label">
-            <input
-              type="checkbox"
-              checked={autoWebSearch}
-              onChange={(e) => setAutoWebSearch(e.target.checked)}
-            />
-            Auto Web Search
-          </label>
-          <label className="vnt-toggle-label">
-            <input
-              type="checkbox"
-              checked={useCompanyContext}
-              onChange={(e) => setUseCompanyContext(e.target.checked)}
-            />
-            Company Knowledge
-          </label>
-        </div>
+        <label className="vnt-toggle-label">
+          <input
+            type="checkbox"
+            checked={useCompanyContext}
+            onChange={(e) => setUseCompanyContext(e.target.checked)}
+          />
+          Company Knowledge
+        </label>
 
         <select
           className="vnt-model-select"
