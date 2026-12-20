@@ -474,17 +474,17 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
 
             <button
               type="button"
-              className={`vnt-web-pill ${autoWebSearch ? 'is-on' : ''}`}
+              className="vnt-mode-trigger"
               onClick={() => setAutoWebSearch((v) => !v)}
+              style={{ opacity: autoWebSearch ? 1 : 0.55 }}
               title={
                 autoWebSearch
                   ? 'Auto Web Search is ON — searches live web when not in company docs'
                   : 'Auto Web Search is OFF — click to enable live web fallback'
               }
             >
-              <Globe size={12} />
+              <Globe size={13} />
               <span>{autoWebSearch ? 'Web ON' : 'Web OFF'}</span>
-              <span className="vnt-web-dot" />
             </button>
           </div>
 
