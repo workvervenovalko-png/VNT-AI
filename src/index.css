@@ -2553,3 +2553,294 @@ a:focus-visible,
 .vnt-md-table tr:last-child td {
   border-bottom: none;
 }
+
+/* ============================================================
+   FLAGSHIP VISUAL UPGRADE — /chat (LIGHT, AIRY, HIGH-CRAFT)
+   ============================================================ */
+.vnt-home {
+  position: relative;
+  padding: 24px 20px 80px;
+  background:
+    radial-gradient(circle at 28% 34%, rgba(0, 144, 255, 0.085) 0%, transparent 42%),
+    radial-gradient(circle at 72% 40%, rgba(114, 54, 232, 0.085) 0%, transparent 44%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.92) 0%, #ffffff 75%);
+  overflow: hidden;
+}
+
+.vnt-home::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(79, 70, 229, 0.075) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 65% 58% at 50% 45%, rgba(0, 0, 0, 0.7) 0%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 65% 58% at 50% 45%, rgba(0, 0, 0, 0.7) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+.vnt-home > * {
+  position: relative;
+  z-index: 1;
+}
+
+.vnt-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(91, 76, 245, 0.16);
+  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.06);
+  backdrop-filter: blur(8px);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #4338ca;
+  margin-bottom: 18px;
+}
+
+.vnt-greeting {
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.vnt-greeting-tile {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(91, 76, 245, 0.16);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.12), 0 1px 3px rgba(15, 23, 42, 0.04);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.vnt-greeting-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vnt-greeting h1 {
+  font-size: 44px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.vnt-name-grad {
+  background: var(--vnt-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.vnt-hero-sub {
+  margin: 0 0 28px;
+  font-size: 14.5px;
+  color: #64748b;
+  text-align: center;
+  max-width: 520px;
+  line-height: 1.5;
+}
+
+.vnt-composer-wrap {
+  max-width: 720px;
+}
+
+.vnt-composer {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 22px;
+  padding: 16px 16px 12px 18px;
+  box-shadow:
+    0 20px 50px -18px rgba(79, 70, 229, 0.14),
+    0 4px 14px -4px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.vnt-composer:focus-within {
+  border-color: rgba(91, 76, 245, 0.5);
+  box-shadow:
+    0 24px 58px -18px rgba(79, 70, 229, 0.2),
+    0 0 0 4px rgba(91, 76, 245, 0.08);
+}
+
+.vnt-composer textarea {
+  font-size: 15.5px;
+  min-height: 52px;
+}
+
+.vnt-web-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #e4e4ef;
+  background: #f8f8fc;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vnt-web-pill:hover {
+  border-color: #c7c9e6;
+}
+
+.vnt-web-pill.is-on {
+  background: linear-gradient(135deg, rgba(0, 144, 255, 0.09) 0%, rgba(109, 60, 245, 0.11) 100%);
+  border-color: rgba(91, 76, 245, 0.28);
+  color: #4338ca;
+}
+
+.vnt-web-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.vnt-web-pill.is-on .vnt-web-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+}
+
+.vnt-send-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.34);
+}
+
+.vnt-send-btn:disabled {
+  background: #e2e8f0;
+  color: #94a3b8;
+  opacity: 1;
+  box-shadow: none;
+}
+
+.vnt-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.vnt-switch-track {
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  position: relative;
+  transition: background 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.vnt-switch-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  position: absolute;
+  left: 2px;
+  transition: transform 0.15s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+}
+
+.vnt-switch-btn.is-on {
+  color: #334155;
+}
+
+.vnt-switch-btn.is-on .vnt-switch-track {
+  background: var(--vnt-grad);
+}
+
+.vnt-switch-btn.is-on .vnt-switch-thumb {
+  transform: translateX(12px);
+}
+
+.vnt-model-select {
+  border: 1px solid #e6e7f0;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1e293b;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.vnt-model-select:hover {
+  border-color: rgba(91, 76, 245, 0.35);
+}
+
+.vnt-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  max-width: 720px;
+}
+
+.vnt-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #e6e7f0;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(6px);
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.vnt-quick-chip:hover {
+  border-color: rgba(91, 76, 245, 0.35);
+  color: #4338ca;
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.08);
+}
+
+.vnt-sidebar {
+  background: linear-gradient(180deg, #fafaff 0%, #f6f7fb 100%);
+  border-right: 1px solid #e9eaf2;
+}
+
+.vnt-side-btn.primary-row {
+  background: #ffffff;
+  border: 1px solid rgba(91, 76, 245, 0.18);
+  color: #1e1b4b;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.06);
+}
+
+.vnt-side-btn.primary-row:hover {
+  border-color: rgba(91, 76, 245, 0.38);
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.1);
+}
+
+@media (max-width: 820px) {
+  .vnt-greeting h1 {
+    font-size: 30px;
+  }
+}

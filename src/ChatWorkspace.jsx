@@ -164,6 +164,13 @@ function MessageBody({ content }) {
   );
 }
 
+const QUICK_ACTIONS = [
+  { label: 'Write code', mode: 'normal', icon: MessageSquare, prompt: 'Help me design and write clean production code for: ' },
+  { label: 'Research live web', mode: 'deep_search', icon: Sparkles, prompt: 'Do deep research with latest sources on: ' },
+  { label: 'Think through a problem', mode: 'thinking', icon: Brain, prompt: 'Walk me through step by step: ' },
+  { label: 'Create a plan', mode: 'plan', icon: ListChecks, prompt: 'Create a structured execution plan for: ' },
+];
+
 export default function ChatWorkspace({ user, models, modelsLoading = false, onBackToPortal, onLogout }) {
   const [conversations, setConversations] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -467,16 +474,17 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
 
             <button
               type="button"
-              className={`vnt-mode-trigger ${autoWebSearch ? 'is-active' : ''}`}
+              className={`vnt-web-pill ${autoWebSearch ? 'is-on' : ''}`}
               onClick={() => setAutoWebSearch((v) => !v)}
               title={
                 autoWebSearch
-                  ? 'Auto Web Search is ON — searches live web when not in company docs (click to turn off)'
+                  ? 'Auto Web Search is ON — searches live web when not in company docs'
                   : 'Auto Web Search is OFF — click to enable live web fallback'
               }
             >
-              <Globe size={13} />
-              <span>Web {autoWebSearch ? 'ON' : 'OFF'}</span>
+              <Globe size={12} />
+              <span>{autoWebSearch ? 'Web ON' : 'Web OFF'}</span>
+              <span className="vnt-web-dot" />
             </button>
           </div>
 
@@ -493,27 +501,31 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
       </div>
 
       <div className="vnt-below-composer">
-        <label className="vnt-toggle-label">
-          <input
-            type="checkbox"
-            checked={useCompanyContext}
-            onChange={(e) => setUseCompanyContext(e.target.checked)}
-          />
-          Company Knowledge
-        </label>
-
-        <select
-          className="vnt-model-select"
-          value={selectedModel}
-          onChange={(e) => setSelectedModel(e.target.value)}
-          disabled={models.length === 0}
+        <button
+          type="button"
+          className={`vnt-switch-btn ${useCompanyContext ? 'is-on' : ''}`}
+          onClick={() => setUseCompanyContext((v) => !v)}
         >
-          {models.map((m) => (
-            <option key={m.model_slug} value={m.model_slug}>
-              {m.display_name}
-            </option>
-          ))}
-        </select>
+          <span className="vnt-switch-track">
+            <span className="vnt-switch-thumb" />
+          </span>
+          <span>Company Knowledge</span>
+        </button>
+
+        <div className="vnt-model-wrap">
+          <select
+            className="vnt-model-select"
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            disabled={models.length === 0}
+          >
+            {models.map((m) => (
+              <option key={m.model_slug} value={m.model_slug}>
+                {m.display_name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
     </div>
   );
@@ -664,16 +676,46 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
           </div>
         ) : messages.length === 0 ? (
           <div className="vnt-home">
-            <div className="vnt-greeting">
-              <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-greeting-logo" />
-              <h1>What&apos;s on your mind, {firstName}?</h1>
+            <div className="vnt-eyebrow">
+              <span className="vnt-status-dot" />
+              <span>Verve Nova Private AI · Encrypted Workspace</span>
             </div>
+            <div className="vnt-greeting">
+              <div className="vnt-greeting-tile">
+                <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-greeting-logo" />
+              </div>
+              <h1>
+                What&apos;s on your mind, <span className="vnt-name-grad">{firstName}</span>?
+              </h1>
+            </div>
+            <p className="vnt-hero-sub">
+              Your private enterprise assistant for code, live research, planning, and internal docs.
+            </p>
             {error && (
               <div className="alert alert-error" style={{ maxWidth: 680, width: '100%' }}>
                 {error}
               </div>
             )}
             {composerUI}
+            <div className="vnt-quick-row">
+              {QUICK_ACTIONS.map((qa) => {
+                const Icon = qa.icon;
+                return (
+                  <button
+                    key={qa.label}
+                    type="button"
+                    className="vnt-quick-chip"
+                    onClick={() => {
+                      setMode(qa.mode);
+                      setInput(qa.prompt);
+                    }}
+                  >
+                    <Icon size={13} />
+                    <span>{qa.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <>
