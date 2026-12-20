@@ -807,8 +807,9 @@ models:
                         </div>
                       </td>
                       <td>
-                        <span className="badge badge-success">
-                          <span className="dot" /> {m.provider_label}
+                        <span className="status-inline">
+                          <span className={`status-dot ${m.provider_type === 'ollama' || m.provider_type === 'openai_compat' ? 'local' : 'active'}`} />
+                          {m.provider_label}
                         </span>
                       </td>
                     </tr>
@@ -926,10 +927,14 @@ function KnowledgeBaseView({ isAdmin }) {
                   : 'Authorized Verve Nova Technologies documents available for your department.'}
               </p>
             </div>
-            {isAdmin && (
+            {isAdmin ? (
               <button className="btn btn-primary" onClick={openNew} type="button">
                 <Plus size={14} /> Add Document
               </button>
+            ) : (
+              <span className="badge">
+                <Lock size={11} /> Read-only · Admin Managed
+              </span>
             )}
           </div>
 
@@ -1083,39 +1088,28 @@ function AdminOverview() {
           </div>
         </div>
 
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card" style={{ marginBottom: 18 }}>
           <div className="card-header">
             <div>
-              <h2 className="card-title">Live Connected Providers</h2>
-              <p className="card-desc">Only genuinely active and reachable providers are displayed.</p>
+              <h2 className="card-title">Connected Models</h2>
+              <p className="card-desc">Active providers currently serving Portal Chat and VS Code.</p>
             </div>
+            <span className="muted-meta">{liveProviders.length} active</span>
           </div>
           {liveProviders.length === 0 ? (
-            <div className="alert alert-error">No live providers connected.</div>
+            <div className="alert alert-error">No active providers connected.</div>
           ) : (
-            <div className="row-gap">
+            <div className="overview-providers-grid">
               {liveProviders.map((p) => (
-                <div
-                  key={p.id}
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-sm)',
-                    padding: '10px 14px',
-                    background: 'var(--bg)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <span className="badge badge-success">
-                    <span className="dot" /> Live
-                  </span>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{p.display_name}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                      {p.provider_label} · <code className="mono">{p.model_slug}</code>
+                <div key={p.id} className="mini-provider-tile">
+                  <div className="mini-provider-left">
+                    <span className="status-dot active" />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="mini-provider-name">{p.display_name}</div>
+                      <div className="mini-provider-sub">{p.provider_label}</div>
                     </div>
                   </div>
+                  <code className="mono slug-pill">{p.model_slug}</code>
                 </div>
               ))}
             </div>
@@ -1679,34 +1673,35 @@ function AdminProviders({ onModelsChanged }) {
             const tr = testResults[p.id];
             return (
               <div className="provider-card" key={p.id}>
-                <div className="row-gap" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14.5 }}>{p.display_name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                <div className="provider-card-top">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="provider-card-name">{p.display_name}</div>
+                    <div className="provider-card-sub">
                       {p.provider_label} · <code className="mono">{p.model_slug}</code>
                     </div>
                   </div>
-                  <span
-                    className={`badge ${
-                      p.enabled && p.available ? 'badge-success' : !p.enabled ? 'badge-warning' : 'badge-danger'
-                    }`}
-                  >
-                    <span className="dot" />
-                    {!p.enabled ? 'Disabled' : p.available ? 'Live' : 'Unavailable'}
+                  <span className="status-inline">
+                    <span
+                      className={`status-dot ${
+                        !p.enabled ? 'muted' : p.available ? 'active' : 'danger'
+                      }`}
+                    />
+                    {!p.enabled ? 'Disabled' : p.available ? 'Active' : 'Offline'}
                   </span>
                 </div>
 
-                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Upstream Model:</span>{' '}
+                <div className="kv-box">
+                  <div className="kv-row">
+                    <span>Upstream Model</span>
                     <code className="mono">{p.upstream_model}</code>
                   </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>API Key:</span>{' '}
+                  <div className="kv-row">
+                    <span>API Key</span>
                     <code className="mono">{p.masked_key}</code>
                   </div>
-                  <div>
-                    <span style={{ color: 'var(--text-muted)' }}>Status:</span> {p.status_note}
+                  <div className="kv-row">
+                    <span>Health</span>
+                    <span>{p.status_note}</span>
                   </div>
                 </div>
 
@@ -2136,11 +2131,13 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <h1>{TITLES[tab]}</h1>
-          <div className="row-gap">
-            <span className="badge badge-success">
-              <span className="dot" /> {models.length} live model{models.length === 1 ? '' : 's'}
+          <div className="row-gap" style={{ gap: 12 }}>
+            <span className="status-inline" style={{ fontSize: 12 }}>
+              <span className="status-dot active" />
+              {models.length} model{models.length === 1 ? '' : 's'} active
             </span>
-            <span className="badge">Verve Nova Technologies</span>
+            <span className="topbar-divider" />
+            <span className="muted-meta">Verve Nova Technologies</span>
           </div>
         </header>
 

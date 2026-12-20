@@ -2065,3 +2065,261 @@ body {
     font-size: 28px;
   }
 }
+
+/* ============================================================
+   ADMIN PORTAL — REFINED LINEAR / VERCEL POLISH
+   ============================================================ */
+button,
+a,
+.nav-item {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+.nav-item:focus-visible {
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+
+.sidebar {
+  background: #fafafa;
+  border-right: 1px solid #eaeaf0;
+}
+
+.nav-item {
+  color: #52525b;
+  border: 1px solid transparent;
+  position: relative;
+}
+
+.nav-item:hover {
+  background: #f1f2f6;
+  color: #141413;
+}
+
+.nav-item.active {
+  background: #ffffff;
+  color: #141413;
+  border-color: #e4e5ec;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  font-weight: 600;
+}
+
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--vnt-grad);
+}
+
+.topbar {
+  background: #ffffff;
+  border-bottom: 1px solid #eaeaf0;
+  height: 56px;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 16px;
+  background: #e4e5ec;
+}
+
+.muted-meta {
+  font-size: 12px;
+  font-weight: 500;
+  color: #71717a;
+}
+
+.status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #3f3f46;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #9ca3af;
+}
+
+.status-dot.active {
+  background: #10b981;
+}
+
+.status-dot.local {
+  background: var(--vnt-indigo);
+}
+
+.status-dot.muted {
+  background: #a1a1aa;
+}
+
+.status-dot.danger {
+  background: #ef4444;
+}
+
+.overview-providers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mini-provider-tile {
+  border: 1px solid #ececf2;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fcfcfd;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.mini-provider-tile:hover {
+  border-color: #d7d9e4;
+  background: #ffffff;
+}
+
+.mini-provider-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mini-provider-name {
+  font-weight: 600;
+  font-size: 13px;
+  color: #141413;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-provider-sub {
+  font-size: 11.5px;
+  color: #71717a;
+}
+
+.slug-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f3f4f8;
+  border: 1px solid #e6e7ef;
+  color: #3f3f46;
+  white-space: nowrap;
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.provider-card {
+  background: #ffffff;
+  border: 1px solid #e8e9f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.provider-card:hover {
+  border-color: #d5d7e3;
+  box-shadow: 0 6px 20px rgba(17, 24, 39, 0.04);
+}
+
+.provider-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.provider-card-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #141413;
+  letter-spacing: -0.01em;
+}
+
+.provider-card-sub {
+  font-size: 12px;
+  color: #71717a;
+  margin-top: 2px;
+}
+
+.kv-box {
+  border: 1px solid #f0f1f5;
+  border-radius: 9px;
+  background: #fafafa;
+  padding: 4px 12px;
+}
+
+.kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #f0f1f5;
+  font-size: 12.5px;
+  color: #71717a;
+}
+
+.kv-row:last-child {
+  border-bottom: none;
+}
+
+.kv-row code,
+.kv-row span:last-child {
+  color: #18181b;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-all;
+}
+
+.btn-primary {
+  background: var(--vnt-grad);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.2);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--vnt-grad);
+  opacity: 0.92;
+}
+
+.kpi-card {
+  border-color: #e8e9f0;
+  background: #ffffff;
+}
+
+.kpi-value {
+  font-weight: 600;
+  color: #111827;
+}
+
+@media (max-width: 900px) {
+  .overview-providers-grid,
+  .provider-grid {
+    grid-template-columns: 1fr;
+  }
+}
