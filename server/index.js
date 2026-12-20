@@ -583,7 +583,12 @@ app.post('/v1/chat/completions', requireEmployeeApiKey, async (req, res) => {
     }
 
     const incomingMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
-    const { messages: cleanMessages } = sanitizeMessages(incomingMessages);
+    const strippedMessages = incomingMessages.map((m) => {
+      if (!m || typeof m !== 'object') return m;
+      const { reasoning_content, reasoning, ...rest } = m;
+      return rest;
+    });
+    const { messages: cleanMessages } = sanitizeMessages(strippedMessages);
     const stream = Boolean(req.body?.stream);
 
     const companyPrompt = getSetting('company_system_prompt', '');
