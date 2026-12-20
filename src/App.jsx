@@ -21,6 +21,9 @@ import {
   Ban,
   CheckCircle2,
   AlertCircle,
+  Eye,
+  EyeOff,
+  ArrowRight,
 } from 'lucide-react';
 import { apiFetch, getToken, setToken, formatNumber, formatDate } from './api';
 import ChatWorkspace from './ChatWorkspace';
@@ -88,6 +91,7 @@ function Modal({ title, onClose, children }) {
 function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -110,30 +114,30 @@ function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="brand-row" style={{ marginBottom: 24 }}>
-          <div className="brand-mark">
-            <img src="/vnt-logo.png" alt="Verve Nova Technologies" />
-          </div>
-          <div>
-            <div className="brand-title">Verve Nova Technologies</div>
-            <div className="brand-sub">Private Enterprise AI Workspace</div>
+    <div className="vnt-login-page">
+      <div className="vnt-login-card">
+        <div className="vnt-login-brand">
+          <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-login-logo" />
+          <div className="vnt-login-brand-text">
+            <strong>Verve Nova Technologies</strong>
+            <span>Private Enterprise AI</span>
           </div>
         </div>
 
-        <h2 style={{ fontSize: 19, fontWeight: 600, margin: '0 0 6px' }}>Sign in to your account</h2>
-        <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 22px' }}>
-          Use the employee ID and password issued by your administrator.
+        <h1 className="vnt-login-title">
+          Welcome <span className="vnt-name-grad">back</span>
+        </h1>
+        <p className="vnt-login-sub">
+          Sign in with your organization credentials to access your private AI workspace.
         </p>
 
         {error && <div className="alert alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit}>
           <div className="field">
-            <label>Work Email / ID</label>
+            <label>Work Email / Employee ID</label>
             <input
-              className="input"
+              className="input vnt-login-input"
               type="email"
               required
               autoFocus
@@ -144,39 +148,38 @@ function LoginScreen({ onLogin }) {
           </div>
           <div className="field">
             <label>Password</label>
-            <input
-              className="input"
-              type="password"
-              required
-              placeholder="Enter password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="vnt-pw-wrap">
+              <input
+                className="input vnt-login-input"
+                type={showPassword ? 'text' : 'password'}
+                required
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                className="vnt-pw-eye"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
           </div>
           <button
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '10px 14px', marginTop: 6 }}
+            className="btn btn-primary vnt-login-btn"
             disabled={loading}
             type="submit"
           >
-            <Lock size={14} />
-            {loading ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Signing in…' : 'Sign in to workspace'}
+            {!loading && <ArrowRight size={15} />}
           </button>
         </form>
 
-        <div
-          style={{
-            marginTop: 22,
-            paddingTop: 16,
-            borderTop: '1px solid var(--border)',
-            fontSize: 11.5,
-            color: 'var(--text-muted)',
-            display: 'flex',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span>Verve Nova Technologies</span>
-          <span>Noida, India · Private Gateway</span>
+        <div className="vnt-login-foot">
+          <span>Encrypted Gateway</span>
+          <span>Noida, India</span>
         </div>
       </div>
     </div>
@@ -2129,10 +2132,25 @@ export default function App() {
   };
 
   useEffect(() => {
+    const startTime = Date.now();
     const token = getToken();
     const isChatRoute = window.location.pathname === '/chat';
+
+    const finishBoot = () => {
+      const elapsed = Date.now() - startTime;
+      const wait = Math.max(0, 900 - elapsed);
+      setTimeout(() => {
+        setBooting(false);
+        const splash = document.getElementById('vnt-boot-splash');
+        if (splash) {
+          splash.classList.add('is-hidden');
+          setTimeout(() => splash.remove(), 500);
+        }
+      }, wait);
+    };
+
     if (!token) {
-      setBooting(false);
+      finishBoot();
       return;
     }
     apiFetch('/api/auth/me')
@@ -2141,7 +2159,7 @@ export default function App() {
         setTab(isChatRoute ? 'chat' : data.user.role === 'admin' ? 'admin_overview' : 'keys');
       })
       .catch(() => setToken(''))
-      .finally(() => setBooting(false));
+      .finally(finishBoot);
   }, []);
 
   useEffect(() => {
@@ -2155,11 +2173,7 @@ export default function App() {
   };
 
   if (booting) {
-    return (
-      <div className="auth-page">
-        <VntLoader label="Starting Verve Nova Workspace…" full />
-      </div>
-    );
+    return null;
   }
 
   if (!user) {

@@ -2997,3 +2997,160 @@ tbody tr:hover td {
   border-color: rgba(91, 76, 245, 0.26);
   box-shadow: 0 6px 18px -10px rgba(79, 70, 229, 0.12);
 }
+
+/* ============================================================
+   FLAGSHIP LOGIN PAGE (LIGHT, AMBIENT, EDITORIAL)
+   ============================================================ */
+.vnt-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 26% 30%, rgba(0, 144, 255, 0.095) 0%, transparent 42%),
+    radial-gradient(circle at 74% 68%, rgba(114, 54, 232, 0.095) 0%, transparent 46%),
+    #ffffff;
+}
+
+.vnt-login-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(79, 70, 229, 0.08) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, rgba(0, 0, 0, 0.7) 0%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 68% 68% at 50% 50%, rgba(0, 0, 0, 0.7) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+.vnt-login-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(226, 228, 240, 0.95);
+  border-radius: 20px;
+  padding: 36px 34px 28px;
+  box-shadow:
+    0 24px 60px -20px rgba(79, 70, 229, 0.16),
+    0 4px 16px -4px rgba(15, 23, 42, 0.05);
+  animation: vnt-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes vnt-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.vnt-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 26px;
+}
+
+.vnt-login-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.vnt-login-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.vnt-login-brand-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.vnt-login-brand-text span {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.vnt-login-title {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+  margin: 0 0 6px;
+  line-height: 1.15;
+}
+
+.vnt-login-sub {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 0 0 24px;
+  line-height: 1.5;
+}
+
+.vnt-login-input {
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid #d8dbe6;
+  background: #ffffff;
+  font-size: 13.5px;
+}
+
+.vnt-login-input:focus {
+  border-color: rgba(91, 76, 245, 0.55);
+  box-shadow: 0 0 0 3px rgba(91, 76, 245, 0.1);
+}
+
+.vnt-pw-wrap {
+  position: relative;
+}
+
+.vnt-pw-wrap .vnt-login-input {
+  padding-right: 40px;
+}
+
+.vnt-pw-eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+.vnt-pw-eye:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.vnt-login-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 10px;
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.vnt-login-foot {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #eceef4;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
