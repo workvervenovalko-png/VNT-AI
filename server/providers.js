@@ -25,6 +25,7 @@ const PROVIDER_META = {
 
 const SECRET_PATTERNS = [
   /gsk_[A-Za-z0-9]{20,}/g,
+  /tvly-[A-Za-z0-9_\-]{16,}/g,
   /AQ\.[A-Za-z0-9_\-]{20,}/g,
   /sk-[A-Za-z0-9_\-]{20,}/g,
   /AKIA[0-9A-Z]{16}/g,
@@ -145,22 +146,121 @@ async function fetchWikipediaSearch(query, maxResults = 4) {
   }
 }
 
-// Privacy-safe live lookup (zero CAPTCHA bypasses; query is secret-redacted first)
-async function performWebSearch(rawQuery, maxResults = 5) {
+async function fetchTavilySearch(query, maxResults = 5, deep = false) {
+  const apiKey = process.env.TAVILY_API_KEY || '';
+  if (!apiKey) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: apiKey,
+        query,
+        search_depth: deep ? 'advanced' : 'basic',
+        max_results: maxResults,
+        include_answer: true,
+      }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    if (data.answer) {
+      out.push({
+        title: 'Web Search Summary',
+        url: data?.results?.[0]?.url || 'https://tavily.com',
+        snippet: String(data.answer).trim(),
+      });
+    }
+    for (const r of data.results || []) {
+      if (r.url && r.title) {
+        out.push({
+          title: r.title,
+          url: r.url,
+          snippet: String(r.content || '').slice(0, 420).trim(),
+        });
+      }
+    }
+    return out.slice(0, maxResults + (data.answer ? 1 : 0));
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+async function fetchSerperSearch(query, maxResults = 5) {
+  const apiKey = process.env.SERPER_API_KEY || '';
+  if (!apiKey) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch('https://google.serper.dev/search', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'X-API-KEY': apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ q: query, num: maxResults, gl: 'in' }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    if (data.answerBox?.answer || data.answerBox?.snippet) {
+      out.push({
+        title: data.answerBox.title || 'Google Direct Answer',
+        url: data.answerBox.link || 'https://google.com',
+        snippet: data.answerBox.answer || data.answerBox.snippet,
+      });
+    }
+    for (const r of data.organic || []) {
+      if (r.link && r.title) {
+        out.push({
+          title: r.title,
+          url: r.link,
+          snippet: String(r.snippet || '').trim(),
+        });
+      }
+    }
+    return out.slice(0, maxResults);
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+// Privacy-safe live web search: Weather (wttr.in) -> Tavily -> Serper (Google) -> Wikipedia fallback
+async function performWebSearch(rawQuery, maxResults = 5, deep = false) {
   const { text: cleanQuery } = redactSecrets(String(rawQuery || '').trim());
-  const q = cleanQuery.replace(/\s+/g, ' ').slice(0, 180);
+  const q = cleanQuery.replace(/\s+/g, ' ').slice(0, 200);
   if (!q || q.includes('[REDACTED_SECRET]')) return [];
 
   const results = [];
 
-  // 1. Live weather via wttr.in (verified real-time!)
+  // 1. Live weather via wttr.in (always exact & free)
   const city = extractWeatherCity(q);
   if (city) {
     const weather = await fetchLiveWeather(city);
     if (weather) results.push(weather);
   }
 
-  // 2. Wikipedia API factual search (verified real-time, zero CAPTCHA)
+  // 2. Primary: Tavily AI Search
+  const tavily = await fetchTavilySearch(q, maxResults, deep);
+  if (tavily.length > 0) {
+    return [...results, ...tavily].slice(0, deep ? 10 : maxResults + results.length);
+  }
+
+  // 3. Secondary: Serper (Real Google Search JSON API)
+  const serper = await fetchSerperSearch(q, maxResults);
+  if (serper.length > 0) {
+    return [...results, ...serper].slice(0, deep ? 10 : maxResults + results.length);
+  }
+
+  // 4. Fallback: Wikipedia API (only if both keys are absent/down)
   const wiki = await fetchWikipediaSearch(q, Math.max(2, maxResults - results.length));
   results.push(...wiki);
 
@@ -168,22 +268,17 @@ async function performWebSearch(rawQuery, maxResults = 5) {
 }
 
 async function performDeepSearch(query) {
-  const queries = [
-    query,
-    `${query} latest details`,
-    `${query} analysis summary`,
-  ];
-  const batches = await Promise.all(queries.map((q) => performWebSearch(q, 4)));
+  // Tavily advanced mode first for genuine deep research
+  const primary = await performWebSearch(query, 8, true);
+  const serperExtra = await fetchSerperSearch(query, 5);
   const seen = new Set();
   const merged = [];
-  for (const list of batches) {
-    for (const item of list) {
-      if (!seen.has(item.url)) {
-        seen.add(item.url);
-        merged.push(item);
-      }
-      if (merged.length >= 9) return merged;
+  for (const item of [...primary, ...serperExtra]) {
+    if (item.url && !seen.has(item.url)) {
+      seen.add(item.url);
+      merged.push(item);
     }
+    if (merged.length >= 10) break;
   }
   return merged;
 }
