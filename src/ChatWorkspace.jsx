@@ -676,14 +676,8 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
           </div>
         ) : messages.length === 0 ? (
           <div className="vnt-home">
-            <div className="vnt-eyebrow">
-              <span className="vnt-status-dot" />
-              <span>Verve Nova Private AI · Encrypted Workspace</span>
-            </div>
             <div className="vnt-greeting">
-              <div className="vnt-greeting-tile">
-                <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-greeting-logo" />
-              </div>
+              <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-greeting-logo" />
               <h1>
                 What&apos;s on your mind, <span className="vnt-name-grad">{firstName}</span>?
               </h1>
