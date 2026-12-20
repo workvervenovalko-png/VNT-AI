@@ -2,11 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Plus,
   Search,
-  Send,
   Trash2,
   Copy,
   Check,
-  ArrowLeft,
   Globe,
   Sparkles,
   Brain,
@@ -16,6 +14,11 @@ import {
   LogOut,
   ExternalLink,
   MessageSquare,
+  ArrowUp,
+  LayoutGrid,
+  BookOpen,
+  ChevronDown,
+  PanelLeft,
 } from 'lucide-react';
 import { apiFetch } from './api';
 
@@ -39,7 +42,7 @@ function CopyButton({ text, label = 'Copy' }) {
     }
   };
   return (
-    <button className="btn btn-sm" onClick={handleCopy} type="button">
+    <button className="vnt-ghost-btn" onClick={handleCopy} type="button">
       {copied ? <Check size={12} /> : <Copy size={12} />}
       {copied ? 'Copied' : label}
     </button>
@@ -80,11 +83,14 @@ function MessageBody({ content }) {
 
 export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }) {
   const [conversations, setConversations] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [mode, setMode] = useState('normal');
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [useCompanyContext, setUseCompanyContext] = useState(true);
   const [autoWebSearch, setAutoWebSearch] = useState(true);
   const [attachments, setAttachments] = useState([]);
@@ -93,14 +99,29 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
   const [error, setError] = useState('');
   const endRef = useRef(null);
   const fileInputRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const modeMenuRef = useRef(null);
 
   const firstName = String(user?.name || 'there').trim().split(/\s+/)[0];
+  const initial = firstName.charAt(0).toUpperCase() || 'V';
+  const currentMode = MODES.find((m) => m.id === mode) || MODES[0];
+  const CurrentModeIcon = currentMode.icon;
 
   useEffect(() => {
     if (models.length && !selectedModel) {
       setSelectedModel(models[0].model_slug);
     }
   }, [models, selectedModel]);
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (modeMenuRef.current && !modeMenuRef.current.contains(e.target)) {
+        setModeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const loadConversations = async () => {
     const data = await apiFetch('/api/conversations');
@@ -114,6 +135,10 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
 
   const filteredConversations = conversations.filter((c) =>
     String(c.title || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -157,14 +182,20 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
           reader.onload = () => resolve(String(reader.result || ''));
           reader.readAsDataURL(file);
         });
-        setAttachments((prev) => [...prev, { id: `${Date.now()}-${file.name}`, kind: 'image', name: file.name, dataUrl }]);
+        setAttachments((prev) => [
+          ...prev,
+          { id: `${Date.now()}-${file.name}`, kind: 'image', name: file.name, dataUrl },
+        ]);
       } else {
         if (file.size > 512 * 1024) {
           setError(`File "${file.name}" is larger than 512 KB.`);
           continue;
         }
         const content = await file.text();
-        setAttachments((prev) => [...prev, { id: `${Date.now()}-${file.name}`, kind: 'file', name: file.name, content }]);
+        setAttachments((prev) => [
+          ...prev,
+          { id: `${Date.now()}-${file.name}`, kind: 'file', name: file.name, content },
+        ]);
       }
     }
   };
@@ -239,8 +270,8 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
   };
 
   const composerUI = (
-    <>
-      <div className="claude-composer-card">
+    <div className="vnt-composer-wrap">
+      <div className="vnt-composer">
         {attachments.length > 0 && (
           <div className="attachment-row">
             {attachments.map((a) => (
@@ -273,9 +304,9 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
               : mode === 'deep_search'
               ? 'Enter a topic for deep multi-source research…'
               : mode === 'thinking'
-              ? 'Ask a complex problem for step-by-step thinking…'
+              ? 'Ask a complex question for step-by-step thinking…'
               : mode === 'plan'
-              ? 'Describe a goal to generate a structured action plan…'
+              ? 'Describe your goal to draft an action plan…'
               : 'How can I help you today?'
           }
           value={input}
@@ -290,7 +321,7 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
           }}
         />
 
-        <div className="claude-composer-bar">
+        <div className="vnt-composer-bottom">
           <div className="row-gap" style={{ gap: 6 }}>
             <input
               ref={fileInputRef}
@@ -302,62 +333,67 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
             />
             <button
               type="button"
-              className="attach-btn"
-              title="Upload file or image"
+              className="vnt-plus-btn"
+              title="Attach file or image"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Plus size={15} />
+              <Plus size={16} />
             </button>
 
-            <div className="mode-pills">
-              {MODES.map((m) => {
-                const Icon = m.icon;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    title={m.hint}
-                    className={`mode-pill ${mode === m.id ? 'active' : ''}`}
-                    onClick={() => setMode(m.id)}
-                  >
-                    <Icon size={12} />
-                    {m.label}
-                  </button>
-                );
-              })}
+            <div className="vnt-mode-dropdown" ref={modeMenuRef}>
+              <button
+                type="button"
+                className={`vnt-mode-trigger ${mode !== 'normal' ? 'is-active' : ''}`}
+                onClick={() => setModeMenuOpen((v) => !v)}
+              >
+                <CurrentModeIcon size={13} />
+                <span>{currentMode.label}</span>
+                <ChevronDown size={12} />
+              </button>
+
+              {modeMenuOpen && (
+                <div className="vnt-mode-menu">
+                  {MODES.map((m) => {
+                    const Icon = m.icon;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`vnt-mode-option ${mode === m.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          setMode(m.id);
+                          setModeMenuOpen(false);
+                        }}
+                      >
+                        <Icon size={14} />
+                        <div>
+                          <div className="vnt-mode-opt-title">{m.label}</div>
+                          <div className="vnt-mode-opt-sub">{m.hint}</div>
+                        </div>
+                        {mode === m.id && <Check size={13} style={{ marginLeft: 'auto' }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="row-gap" style={{ gap: 6 }}>
-            <select
-              className="model-select-pill"
-              value={selectedModel}
-              onChange={(e) => setSelectedModel(e.target.value)}
-              disabled={models.length === 0}
-            >
-              {models.map((m) => (
-                <option key={m.model_slug} value={m.model_slug}>
-                  {m.display_name}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ borderRadius: 999, padding: '6px 12px' }}
-              onClick={sendMessage}
-              disabled={sending || (!input.trim() && attachments.length === 0) || models.length === 0}
-            >
-              <Send size={13} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="vnt-send-btn"
+            onClick={sendMessage}
+            disabled={sending || (!input.trim() && attachments.length === 0) || models.length === 0}
+            title="Send message"
+          >
+            <ArrowUp size={16} />
+          </button>
         </div>
       </div>
 
-      <div className="claude-subfooter">
+      <div className="vnt-below-composer">
         <div className="row-gap" style={{ gap: 14 }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <label className="vnt-toggle-label">
             <input
               type="checkbox"
               checked={autoWebSearch}
@@ -365,143 +401,174 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
             />
             Auto Web Search
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <label className="vnt-toggle-label">
             <input
               type="checkbox"
               checked={useCompanyContext}
               onChange={(e) => setUseCompanyContext(e.target.checked)}
             />
-            Verve Nova Knowledge
+            Company Knowledge
           </label>
         </div>
-        <span>Secrets auto-redacted · Enter to send</span>
+
+        <select
+          className="vnt-model-select"
+          value={selectedModel}
+          onChange={(e) => setSelectedModel(e.target.value)}
+          disabled={models.length === 0}
+        >
+          {models.map((m) => (
+            <option key={m.model_slug} value={m.model_slug}>
+              {m.display_name}
+            </option>
+          ))}
+        </select>
       </div>
-    </>
+    </div>
   );
 
   return (
-    <div className="claude-shell">
-      <aside className="claude-sidebar">
-        <div className="claude-side-top">
-          <div className="brand-row" style={{ gap: 8 }}>
-            <div className="brand-mark sm">
-              <img src="/vnt-logo.png" alt="Verve Nova Technologies" />
+    <div className="vnt-shell">
+      {sidebarOpen && (
+        <aside className="vnt-sidebar">
+          <div className="vnt-side-header">
+            <div className="vnt-side-brand">
+              <img src="/vnt-logo.png" alt="Verve Nova" />
+              <span>Verve Nova</span>
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div className="brand-title" style={{ fontSize: 13.5 }}>
-                Verve Nova
-              </div>
-              <div className="brand-sub" style={{ fontSize: 10.5 }}>
-                Private AI Chat
-              </div>
-            </div>
-          </div>
-          <button
-            className="btn btn-sm"
-            style={{ padding: '4px 8px', fontSize: 11.5 }}
-            onClick={onBackToPortal}
-            type="button"
-            title="Back to Portal / Admin"
-          >
-            <ArrowLeft size={12} /> Portal
-          </button>
-        </div>
-
-        <button className="btn btn-dark" style={{ width: '100%' }} onClick={startNewChat} type="button">
-          <Plus size={14} /> New chat
-        </button>
-
-        <div className="claude-search-wrap">
-          <Search size={13} />
-          <input
-            className="claude-search-input"
-            placeholder="Search chats…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        <div className="claude-recents-label">Recents</div>
-        <div className="chat-list" style={{ marginTop: 0 }}>
-          {filteredConversations.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '8px 10px' }}>
-              {searchQuery ? 'No matching chats.' : 'No conversations yet.'}
-            </div>
-          ) : (
-            filteredConversations.map((c) => (
-              <div
-                key={c.id}
-                className={`chat-item ${activeId === c.id ? 'active' : ''}`}
-                onClick={() => openConversation(c.id)}
-                role="button"
-                tabIndex={0}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {c.title}
-                </span>
-                <button
-                  className="btn-icon"
-                  style={{ padding: 3 }}
-                  onClick={(e) => deleteConversation(e, c.id)}
-                  title="Delete chat"
-                  type="button"
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="sidebar-footer">
-          <div className="user-chip">
-            <div style={{ minWidth: 0 }}>
-              <div className="user-name">{user.name}</div>
-              <div className="user-meta">
-                {user.role} · {user.department}
-              </div>
-            </div>
-            <button className="btn-icon" onClick={onLogout} title="Sign out" type="button">
-              <LogOut size={15} />
+            <button
+              className="btn-icon"
+              type="button"
+              title="Collapse sidebar"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <PanelLeft size={16} />
             </button>
           </div>
-        </div>
-      </aside>
 
-      <main className="claude-main">
-        <div className={`claude-topbar ${messages.length > 0 ? 'bordered' : ''}`}>
+          <nav className="vnt-side-nav">
+            <button className="vnt-side-btn primary-row" onClick={startNewChat} type="button">
+              <Plus size={15} /> New
+            </button>
+            <button
+              className={`vnt-side-btn ${searchOpen ? 'is-open' : ''}`}
+              onClick={() => setSearchOpen((v) => !v)}
+              type="button"
+            >
+              <Search size={15} /> Search
+            </button>
+            {searchOpen && (
+              <div className="vnt-search-inline">
+                <input
+                  ref={searchInputRef}
+                  placeholder="Filter chats…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                {searchQuery && (
+                  <button className="btn-icon" style={{ padding: 2 }} onClick={() => setSearchQuery('')} type="button">
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+            <button className="vnt-side-btn" onClick={onBackToPortal} type="button">
+              <LayoutGrid size={15} /> Admin Portal
+            </button>
+            <button className="vnt-side-btn" onClick={onBackToPortal} type="button">
+              <BookOpen size={15} /> Knowledge
+            </button>
+          </nav>
+
+          <div className="vnt-recents-title">Recents</div>
+          <div className="vnt-recents-list">
+            {filteredConversations.length === 0 ? (
+              <div className="vnt-empty-recents">
+                {searchQuery ? 'No matching chats.' : 'Your recent chats appear here.'}
+              </div>
+            ) : (
+              filteredConversations.map((c) => (
+                <div
+                  key={c.id}
+                  className={`vnt-recent-item ${activeId === c.id ? 'active' : ''}`}
+                  onClick={() => openConversation(c.id)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <span>{c.title}</span>
+                  <button
+                    className="vnt-recent-del"
+                    onClick={(e) => deleteConversation(e, c.id)}
+                    title="Delete chat"
+                    type="button"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="vnt-side-footer">
+            <div className="vnt-profile-row">
+              <div className="vnt-avatar">{initial}</div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="vnt-profile-name">{user.name}</div>
+                <div className="vnt-profile-sub">
+                  {user.role} · Verve Nova
+                </div>
+              </div>
+              <button className="btn-icon" onClick={onLogout} title="Sign out" type="button">
+                <LogOut size={15} />
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      <main className="vnt-main">
+        <div className={`vnt-topbar ${messages.length > 0 ? 'bordered' : ''}`}>
           <div className="row-gap">
+            {!sidebarOpen && (
+              <button
+                className="btn-icon"
+                type="button"
+                title="Open sidebar"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <PanelLeft size={17} />
+              </button>
+            )}
             {messages.length > 0 && (
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)' }}>
+              <span className="vnt-session-title">
                 {conversations.find((c) => c.id === activeId)?.title || 'Chat Session'}
               </span>
             )}
           </div>
+
           <div className="row-gap">
-            <span className="badge badge-success">
-              <span className="dot" /> {models.length} live model{models.length === 1 ? '' : 's'}
-            </span>
-            <span className="badge">Verve Nova Technologies</span>
+            <div className="vnt-plan-pill">
+              <span className="vnt-status-dot" />
+              <span>Private AI · {models.length} live</span>
+            </div>
           </div>
         </div>
 
         {models.length === 0 ? (
-          <div className="claude-home">
+          <div className="vnt-home">
             <div className="alert alert-error" style={{ maxWidth: 460 }}>
-              No AI providers are currently live. Go back to <strong>Portal → Providers &amp; Models</strong>{' '}
+              No AI providers are currently live. Open <strong>Admin Portal → Providers &amp; Models</strong>{' '}
               to enable a provider.
             </div>
           </div>
         ) : messages.length === 0 ? (
-          <div className="claude-home">
-            <div className="claude-greeting">
-              <div className="brand-mark lg">
-                <img src="/vnt-logo.png" alt="Verve Nova Technologies" />
-              </div>
+          <div className="vnt-home">
+            <div className="vnt-greeting">
+              <img src="/vnt-logo.png" alt="Verve Nova Technologies" className="vnt-greeting-logo" />
               <h1>What&apos;s on your mind, {firstName}?</h1>
             </div>
             {error && (
-              <div className="alert alert-error" style={{ maxWidth: 720, width: '100%' }}>
+              <div className="alert alert-error" style={{ maxWidth: 680, width: '100%' }}>
                 {error}
               </div>
             )}
@@ -509,79 +576,95 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
           </div>
         ) : (
           <>
-            <div className="chat-messages">
-              <div className="chat-messages-inner">
+            <div className="vnt-messages-scroll">
+              <div className="vnt-messages-inner">
                 {messages.map((m) => (
-                  <div key={m.id} className={`msg ${m.role}`}>
-                    <div className="msg-meta-row">
-                      <div className="msg-role">
-                        {m.role === 'user' ? 'You' : `Verve Nova AI${m.model_slug ? ` · ${m.model_slug}` : ''}`}
-                        {m.mode && m.mode !== 'normal' ? ` · ${m.mode.replace('_', ' ')}` : ''}
+                  <div key={m.id} className={`vnt-msg ${m.role}`}>
+                    {m.role === 'user' ? (
+                      <div className="vnt-user-bubble">
+                        <MessageBody content={m.content} />
                       </div>
-                      {m.role === 'assistant' && <CopyButton text={m.content} />}
-                    </div>
-
-                    {m.reasoning && (
-                      <details className="reasoning-box">
-                        <summary>Thinking process</summary>
-                        <pre>{m.reasoning}</pre>
-                      </details>
-                    )}
-
-                    <div className="msg-bubble">
-                      <MessageBody content={m.content} />
-                    </div>
-
-                    {m.redacted_secret && (
-                      <div className="alert alert-info" style={{ margin: 0, padding: '6px 10px', fontSize: 12 }}>
-                        Potential secret/API key detected and auto-redacted before sending.
-                      </div>
-                    )}
-
-                    {m.sources?.length > 0 && (
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                        Company context:{' '}
-                        {m.sources.map((s) => (
-                          <span key={s.id} className="badge" style={{ marginRight: 6 }}>
-                            {s.title}
+                    ) : (
+                      <div className="vnt-ai-block">
+                        <div className="vnt-ai-head">
+                          <img src="/vnt-logo.png" alt="" className="vnt-ai-icon" />
+                          <span>
+                            Verve Nova AI
+                            {m.mode && m.mode !== 'normal' ? ` · ${m.mode.replace('_', ' ')}` : ''}
                           </span>
-                        ))}
-                      </div>
-                    )}
+                          <div style={{ marginLeft: 'auto' }}>
+                            <CopyButton text={m.content} />
+                          </div>
+                        </div>
 
-                    {m.webSources?.length > 0 && (
-                      <div className="web-sources">
-                        {m.webSources.map((w, i) => (
-                          <a
-                            key={w.url}
-                            href={w.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="web-source-chip"
-                            title={w.title}
-                          >
-                            <ExternalLink size={10} />
-                            [{i + 1}] {w.title}
-                          </a>
-                        ))}
+                        {m.reasoning && (
+                          <details className="reasoning-box">
+                            <summary>Thinking process</summary>
+                            <pre>{m.reasoning}</pre>
+                          </details>
+                        )}
+
+                        <div className="vnt-ai-body">
+                          <MessageBody content={m.content} />
+                        </div>
+
+                        {m.redacted_secret && (
+                          <div className="alert alert-info" style={{ marginTop: 8, marginBottom: 0, padding: '6px 10px', fontSize: 12 }}>
+                            Potential secret/API key detected and auto-redacted before sending.
+                          </div>
+                        )}
+
+                        {m.sources?.length > 0 && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
+                            Company context:{' '}
+                            {m.sources.map((s) => (
+                              <span key={s.id} className="badge" style={{ marginRight: 6 }}>
+                                {s.title}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {m.webSources?.length > 0 && (
+                          <div className="web-sources">
+                            {m.webSources.map((w, i) => (
+                              <a
+                                key={w.url}
+                                href={w.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="web-source-chip"
+                                title={w.title}
+                              >
+                                <ExternalLink size={10} />
+                                [{i + 1}] {w.title}
+                              </a>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 ))}
 
                 {sending && (
-                  <div className="msg assistant">
-                    <div className="msg-role">Verve Nova AI</div>
-                    <div className="msg-bubble" style={{ color: 'var(--text-muted)' }}>
-                      {mode === 'deep_search'
-                        ? 'Researching across web sources…'
-                        : mode === 'web_search'
-                        ? 'Searching the web…'
-                        : mode === 'thinking'
-                        ? 'Thinking step by step…'
-                        : mode === 'plan'
-                        ? 'Drafting action plan…'
-                        : 'Generating response…'}
+                  <div className="vnt-msg assistant">
+                    <div className="vnt-ai-block">
+                      <div className="vnt-ai-head">
+                        <img src="/vnt-logo.png" alt="" className="vnt-ai-icon" />
+                        <span>Verve Nova AI</span>
+                      </div>
+                      <div className="vnt-thinking-pulse">
+                        {mode === 'deep_search'
+                          ? 'Researching across live sources…'
+                          : mode === 'web_search'
+                          ? 'Searching the web…'
+                          : mode === 'thinking'
+                          ? 'Thinking step by step…'
+                          : mode === 'plan'
+                          ? 'Drafting structured plan…'
+                          : 'Thinking…'}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -591,9 +674,7 @@ export default function ChatWorkspace({ user, models, onBackToPortal, onLogout }
               </div>
             </div>
 
-            <div className="chat-composer" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              {composerUI}
-            </div>
+            <div className="vnt-bottom-dock">{composerUI}</div>
           </>
         )}
       </main>
