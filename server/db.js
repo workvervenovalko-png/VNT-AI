@@ -321,7 +321,7 @@ Core Offering: Dedicated Private Enterprise AI Workspaces deployed inside each c
 Core capabilities included:
 - ChatGPT-style internal web portal with role-based access control (RBAC)
 - Secure company knowledge base (RAG) for PDFs, SOPs, contracts, audits, and manuals
-- Optional VS Code / JetBrains agentic coding integration (Roo Code / Cline / Continue)
+- Optional VS Code / JetBrains agentic coding integration (Cline / Continue)
 - Per-employee personal API keys, usage tracking, and audit logs.`,
       'system',
       ts
@@ -330,7 +330,7 @@ Core capabilities included:
       'Developer & VS Code Integration Guide',
       'engineering',
       'engineering',
-      `Developers connect VS Code (Roo Code, Cline, or Continue) to the Verve Nova Private AI Gateway using their personal API key from the "My API Keys" tab.
+      `Developers connect VS Code (Cline or Continue) to the Verve Nova Private AI Gateway using their personal API key from the "My API Keys" tab.
 - Provider Type: OpenAI Compatible
 - Base URL: Shown on the "VS Code Setup" tab (/v1)
 - API Key: Personal vn-... key (max 2 active per employee)

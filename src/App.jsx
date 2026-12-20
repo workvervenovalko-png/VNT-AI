@@ -562,7 +562,7 @@ function MyKeysView() {
             <div>
               <h2 className="card-title">My Personal API Keys</h2>
               <p className="card-desc">
-                Connect VS Code (Roo Code / Cline / Continue). Limit: <strong>{activeCount} / {maxKeys}</strong>{' '}
+                Connect VS Code (Cline / Continue). Limit: <strong>{activeCount} / {maxKeys}</strong>{' '}
                 active keys per employee.
               </p>
             </div>
@@ -800,26 +800,18 @@ models:
             <div className="setup-step">
               <div className="setup-num">3</div>
               <div className="setup-body">
-                <div className="setup-title">Install an Agentic Coding Extension inside VS Code</div>
+                <div className="setup-title">Install Cline Extension inside VS Code</div>
                 <p className="setup-desc">
-                  Open VS Code → click the <strong>Extensions icon</strong> (left bar, or press <code className="mono">Ctrl+Shift+X</code>) → install <strong>one</strong> of these free extensions:
+                  Open VS Code → click the <strong>Extensions icon</strong> (left bar, or press <code className="mono">Ctrl+Shift+X</code>) → install <strong>Cline</strong> (recommended) or <strong>Continue</strong>:
                 </p>
                 <div className="row-gap" style={{ marginTop: 8 }}>
-                  <a
-                    className="btn btn-sm"
-                    href="https://marketplace.visualstudio.com/items?itemName=RooVeterinaryInc.roo-cline"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Roo Code (Recommended) ↗
-                  </a>
                   <a
                     className="btn btn-sm"
                     href="https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev"
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Cline ↗
+                    Cline (Recommended) ↗
                   </a>
                   <a
                     className="btn btn-sm"
@@ -836,7 +828,7 @@ models:
             <div className="setup-step">
               <div className="setup-num">4</div>
               <div className="setup-body">
-                <div className="setup-title">Paste these exact settings in Roo Code / Cline</div>
+                <div className="setup-title">Paste these exact settings in Cline</div>
                 <p className="setup-desc">
                   Open the extension icon in VS Code sidebar → click the <strong>Settings (gear)</strong> icon → enter:
                 </p>
