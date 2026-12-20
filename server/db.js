@@ -210,6 +210,16 @@ db.exec(`
   );
 `);
 
+// Safe schema migration for per-user monthly token limit
+try {
+  const cols = db.prepare("PRAGMA table_info(users)").all();
+  if (!cols.some((c) => c.name === 'monthly_token_limit')) {
+    db.exec('ALTER TABLE users ADD COLUMN monthly_token_limit INTEGER DEFAULT NULL;');
+  }
+} catch {
+  // ignore if already exists
+}
+
 function logAudit(actorEmail, action, details = '') {
   db.prepare(
     'INSERT INTO audit_logs (actor_email, action, details, created_at) VALUES (?, ?, ?, ?)'
@@ -274,6 +284,14 @@ function seedDatabase() {
 
   if (!getSetting('max_keys_per_employee')) {
     setSetting('max_keys_per_employee', '2');
+  }
+
+  if (!getSetting('default_monthly_token_limit')) {
+    setSetting('default_monthly_token_limit', '2000000');
+  }
+
+  if (!getSetting('mask_pii_on_cloud')) {
+    setSetting('mask_pii_on_cloud', '1');
   }
 
   // 3. Seed real Verve Nova Technologies Knowledge Base (only once)
@@ -386,11 +404,70 @@ Safety Rules:
 
 seedDatabase();
 
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+
+function createDatabaseBackup(reason = 'auto') {
+  if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filename = `verve-backup-${stamp}.db`;
+  const dest = path.join(BACKUP_DIR, filename);
+  const safeDest = dest.replace(/'/g, "''");
+  db.exec(`VACUUM INTO '${safeDest}'`);
+
+  // Keep only last 7 backups
+  const files = fs
+    .readdirSync(BACKUP_DIR)
+    .filter((f) => f.endsWith('.db'))
+    .map((f) => ({ name: f, mtime: fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+
+  for (const old of files.slice(7)) {
+    try {
+      fs.unlinkSync(path.join(BACKUP_DIR, old.name));
+    } catch {
+      // ignore
+    }
+  }
+  logAudit('system', 'backup.created', `Created ${reason} backup: ${filename}`);
+  return { filename, path: dest, size: fs.statSync(dest).size, created_at: nowIso() };
+}
+
+function listDatabaseBackups() {
+  if (!fs.existsSync(BACKUP_DIR)) return [];
+  return fs
+    .readdirSync(BACKUP_DIR)
+    .filter((f) => f.endsWith('.db'))
+    .map((f) => {
+      const st = fs.statSync(path.join(BACKUP_DIR, f));
+      return { filename: f, size: st.size, created_at: st.mtime.toISOString() };
+    })
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+// Schedule automatic daily backup (if latest backup is >23h old, run on startup + every 24h)
+try {
+  const existing = listDatabaseBackups();
+  const latestAgeMs = existing[0] ? Date.now() - new Date(existing[0].created_at).getTime() : Infinity;
+  if (latestAgeMs > 23 * 60 * 60 * 1000) {
+    createDatabaseBackup('daily');
+  }
+} catch {
+  // non-fatal
+}
+setInterval(() => {
+  try {
+    createDatabaseBackup('daily');
+  } catch {
+    // non-fatal
+  }
+}, 24 * 60 * 60 * 1000).unref();
+
 module.exports = {
   db,
   JWT_SECRET,
   PORTAL_ENV_PATH,
   DATA_DIR,
+  BACKUP_DIR,
   encryptSecret,
   decryptSecret,
   maskSecret,
@@ -399,4 +476,6 @@ module.exports = {
   getSetting,
   setSetting,
   nowIso,
+  createDatabaseBackup,
+  listDatabaseBackups,
 };

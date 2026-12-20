@@ -1,4 +1,4 @@
-const { db, decryptSecret } = require('./db');
+const { db, decryptSecret, getSetting } = require('./db');
 
 const PROVIDER_META = {
   groq: {
@@ -33,7 +33,24 @@ const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
 ];
 
-function redactSecrets(text) {
+const PII_PATTERNS = [
+  // Indian Aadhaar (12 digits with optional spaces/hyphens)
+  { re: /\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b/g, mask: '[REDACTED_AADHAAR]' },
+  // Indian PAN (ABCDE1234F)
+  { re: /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g, mask: '[REDACTED_PAN]' },
+  // Payment Card (13-16 digits)
+  { re: /\b(?:\d[ -]*?){13,16}\b/g, mask: '[REDACTED_CARD]' },
+];
+
+function isCloudProvider(providerRow) {
+  if (!providerRow) return false;
+  if (providerRow.provider_type === 'ollama') return false;
+  const url = String(providerRow.base_url || '').toLowerCase();
+  if (url.includes('localhost') || url.includes('127.0.0.1') || url.includes('::1')) return false;
+  return true;
+}
+
+function redactSecrets(text, includePii = false) {
   let clean = String(text || '');
   let redacted = false;
   for (const re of SECRET_PATTERNS) {
@@ -43,21 +60,30 @@ function redactSecrets(text) {
     }
     re.lastIndex = 0;
   }
+  if (includePii) {
+    for (const { re, mask } of PII_PATTERNS) {
+      if (re.test(clean)) {
+        redacted = true;
+        clean = clean.replace(re, mask);
+      }
+      re.lastIndex = 0;
+    }
+  }
   return { text: clean, redacted };
 }
 
-function sanitizeMessages(messages) {
+function sanitizeMessages(messages, includePii = false) {
   let hadSecrets = false;
   const cleaned = messages.map((m) => {
     if (typeof m.content === 'string') {
-      const { text, redacted } = redactSecrets(m.content);
+      const { text, redacted } = redactSecrets(m.content, includePii);
       if (redacted) hadSecrets = true;
       return { ...m, content: text };
     }
     if (Array.isArray(m.content)) {
       const nextParts = m.content.map((p) => {
         if (p && p.type === 'text' && typeof p.text === 'string') {
-          const { text, redacted } = redactSecrets(p.text);
+          const { text, redacted } = redactSecrets(p.text, includePii);
           if (redacted) hadSecrets = true;
           return { ...p, text };
         }
@@ -488,6 +514,34 @@ async function callUpstreamChat({ providerRow, messages, stream = false, tempera
   return res;
 }
 
+function normalizeWord(w) {
+  let s = w.toLowerCase();
+  if (s.length > 5 && s.endsWith('ies')) return s.slice(0, -3) + 'y';
+  if (s.length > 5 && s.endsWith('ing')) return s.slice(0, -3);
+  if (s.length > 4 && s.endsWith('ed')) return s.slice(0, -2);
+  if (s.length > 4 && s.endsWith('es')) return s.slice(0, -2);
+  if (s.length > 4 && s.endsWith('s') && !s.endsWith('ss')) return s.slice(0, -1);
+  return s;
+}
+
+function chunkText(text, maxLen = 1200, overlap = 180) {
+  const clean = String(text || '').trim();
+  if (clean.length <= maxLen) return [clean];
+  const chunks = [];
+  let start = 0;
+  while (start < clean.length) {
+    let end = Math.min(clean.length, start + maxLen);
+    if (end < clean.length) {
+      const lastBreak = Math.max(clean.lastIndexOf('\n', end), clean.lastIndexOf('. ', end));
+      if (lastBreak > start + maxLen * 0.5) end = lastBreak + 1;
+    }
+    chunks.push(clean.slice(start, end).trim());
+    if (end >= clean.length) break;
+    start = Math.max(start + 200, end - overlap);
+  }
+  return chunks.filter(Boolean);
+}
+
 function retrieveCompanyContext(query, userRole, userDepartment, limit = 3) {
   const allowedDepts =
     userRole === 'admin'
@@ -505,35 +559,80 @@ function retrieveCompanyContext(query, userRole, userDepartment, limit = 3) {
   const explicitCompanyCue = /(verve|nova|udyam|puneet|policy|confidential|onboarding|api key|vs code|roo code|cline|knowledge base|deployment|company|our |employee|internal)/i.test(qLower);
 
   const stopWords = new Set(['the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how', 'man', 'new', 'now', 'old', 'see', 'two', 'way', 'who', 'boy', 'did', 'its', 'let', 'put', 'say', 'she', 'too', 'use', 'what', 'kya', 'hai', 'aaj', 'kal', 'kaisa', 'weather', 'mausam', 'noida', 'india', 'delhi', 'mumbai']);
-  const tokens = qLower
+  const rawTokens = qLower
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length >= 3 && !stopWords.has(w));
+  const tokens = Array.from(new Set(rawTokens.map(normalizeWord)));
 
   if (!explicitCompanyCue && tokens.length === 0) return [];
 
-  const scored = visible.map((d) => {
-    const hay = `${d.title} ${d.category} ${d.content}`.toLowerCase();
+  // Expand documents into chunks and compute IDF-weighted + title-boosted scores
+  const candidates = [];
+  for (const d of visible) {
+    const chunks = chunkText(d.content, 1200, 180);
+    for (let idx = 0; idx < chunks.length; idx++) {
+      candidates.push({ doc: d, chunk: chunks[idx], chunkIdx: idx });
+    }
+  }
+
+  const docFreq = new Map();
+  for (const t of tokens) {
+    let df = 0;
+    for (const c of candidates) {
+      const hay = `${c.doc.title} ${c.doc.category} ${c.chunk}`.toLowerCase();
+      if (hay.includes(t)) df += 1;
+    }
+    docFreq.set(t, df);
+  }
+
+  const scored = candidates.map((c) => {
+    const titleLower = `${c.doc.title} ${c.doc.category}`.toLowerCase();
+    const hay = `${titleLower} ${c.chunk.toLowerCase()}`;
     let uniqueMatches = 0;
     let score = 0;
-    for (const t of new Set(tokens)) {
+    for (const t of tokens) {
       if (hay.includes(t)) {
         uniqueMatches += 1;
-        score += hay.split(t).length - 1;
+        const idf = Math.log(1 + candidates.length / (1 + (docFreq.get(t) || 0)));
+        const tf = Math.min(4, hay.split(t).length - 1);
+        const titleBoost = titleLower.includes(t) ? 2.0 : 1.0;
+        score += tf * idf * titleBoost;
       }
     }
-    return { doc: d, score, uniqueMatches };
+    // Bonus for consecutive 2-word phrase match
+    for (let i = 0; i < rawTokens.length - 1; i++) {
+      const phrase = `${rawTokens[i]} ${rawTokens[i + 1]}`;
+      if (hay.includes(phrase)) score += 2.5;
+    }
+    return { ...c, score, uniqueMatches };
   });
 
   scored.sort((a, b) => b.score - a.score);
-  return scored
-    .filter((s) => (explicitCompanyCue ? s.score > 0 : s.uniqueMatches >= 2))
-    .slice(0, limit)
-    .map((s) => s.doc);
+  const filtered = scored.filter((s) => (explicitCompanyCue ? s.score > 0 : s.uniqueMatches >= 2 || s.score >= 3.2));
+
+  // Deduplicate by doc id (keep best 1-2 chunks per doc, up to limit total)
+  const out = [];
+  const perDocCount = new Map();
+  for (const item of filtered) {
+    const count = perDocCount.get(item.doc.id) || 0;
+    if (count >= 2) continue;
+    perDocCount.set(item.doc.id, count + 1);
+    out.push({
+      id: item.doc.id,
+      title: item.doc.title,
+      category: item.doc.category,
+      department: item.doc.department,
+      content: item.chunk,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 module.exports = {
   PROVIDER_META,
+  isCloudProvider,
   redactSecrets,
   sanitizeMessages,
   performWebSearch,

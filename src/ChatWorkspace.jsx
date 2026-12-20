@@ -21,7 +21,7 @@ import {
   PanelLeft,
   Cpu,
 } from 'lucide-react';
-import { apiFetch } from './api';
+import { apiFetch, getToken } from './api';
 
 const MODES = [
   { id: 'normal', label: 'Chat', icon: MessageSquare, hint: 'General conversation & daily work' },
@@ -322,19 +322,39 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
     setAttachments([]);
     setError('');
     setSending(true);
+    const assistantTmpId = `srv-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
       { id: `tmp-${Date.now()}`, role: 'user', content: displayLabel },
+      {
+        id: assistantTmpId,
+        role: 'assistant',
+        content: '',
+        reasoning: '',
+        sources: [],
+        webSources: [],
+        webSearchTriggered: false,
+        redacted_secret: false,
+        model_slug: selectedModel,
+        mode,
+        streaming: true,
+      },
     ]);
 
     try {
-      const data = await apiFetch('/api/chat', {
+      const token = getToken();
+      const res = await fetch('/api/chat', {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           conversation_id: activeId,
           model_slug: selectedModel,
           message: text,
           mode,
+          stream: true,
           useCompanyContext,
           autoWebSearch,
           attachments: currentAttachments.map(({ kind, name, content, dataUrl }) => ({
@@ -345,26 +365,107 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
           })),
         }),
       });
-      setActiveId(data.conversation_id);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `srv-${Date.now()}`,
-          role: 'assistant',
-          content: data.reply,
-          reasoning: data.reasoning || '',
-          sources: data.sources || [],
-          webSources: data.webSources || [],
-          webSearchTriggered: Boolean(data.webSearchTriggered),
-          redacted_secret: Boolean(data.redacted_secret),
-          model_slug: selectedModel,
-          mode: data.mode,
-        },
-      ]);
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Request failed (${res.status})`);
+      }
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('text/event-stream') || !res.body) {
+        const data = await res.json();
+        setActiveId(data.conversation_id);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantTmpId
+              ? {
+                  ...m,
+                  content: data.reply,
+                  reasoning: data.reasoning || '',
+                  sources: data.sources || [],
+                  webSources: data.webSources || [],
+                  webSearchTriggered: Boolean(data.webSearchTriggered),
+                  redacted_secret: Boolean(data.redacted_secret),
+                  mode: data.mode,
+                  streaming: false,
+                }
+              : m
+          )
+        );
+        loadConversations();
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          try {
+            const ev = JSON.parse(jsonStr);
+            if (ev.type === 'meta') {
+              if (ev.conversation_id) setActiveId(ev.conversation_id);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantTmpId
+                    ? {
+                        ...m,
+                        sources: ev.sources || [],
+                        webSources: ev.webSources || [],
+                        webSearchTriggered: Boolean(ev.webSearchTriggered),
+                        redacted_secret: Boolean(ev.redacted_secret),
+                        mode: ev.mode || m.mode,
+                      }
+                    : m
+                )
+              );
+            } else if (ev.type === 'delta') {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === assistantTmpId ? { ...m, content: (m.content || '') + ev.content } : m))
+              );
+            } else if (ev.type === 'reasoning') {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === assistantTmpId ? { ...m, reasoning: (m.reasoning || '') + ev.content } : m))
+              );
+            } else if (ev.type === 'done') {
+              if (ev.conversation_id) setActiveId(ev.conversation_id);
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantTmpId
+                    ? {
+                        ...m,
+                        content: ev.reply ?? m.content,
+                        reasoning: ev.reasoning ?? m.reasoning,
+                        sources: ev.sources || m.sources,
+                        webSources: ev.webSources || m.webSources,
+                        webSearchTriggered: Boolean(ev.webSearchTriggered),
+                        redacted_secret: Boolean(ev.redacted_secret),
+                        mode: ev.mode || m.mode,
+                        streaming: false,
+                      }
+                    : m
+                )
+              );
+            }
+          } catch {
+            // ignore partial JSON
+          }
+        }
+      }
       loadConversations();
     } catch (err) {
       setError(err.message);
-      setMessages((prev) => prev.slice(0, -1));
+      setMessages((prev) => prev.slice(0, -2));
       setInput(text);
       setAttachments(currentAttachments);
     } finally {

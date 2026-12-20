@@ -24,6 +24,9 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  Upload,
+  Download,
+  Database,
 } from 'lucide-react';
 import { apiFetch, getToken, setToken, formatNumber, formatDate } from './api';
 import ChatWorkspace from './ChatWorkspace';
@@ -953,16 +956,28 @@ models:
 function KnowledgeBaseView({ isAdmin }) {
   const [docs, setDocs] = useState([]);
   const [systemPrompt, setSystemPrompt] = useState('');
+  const [monthlyLimit, setMonthlyLimit] = useState('2000000');
+  const [maskPii, setMaskPii] = useState(true);
+  const [backups, setBackups] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMsg, setUploadMsg] = useState('');
   const [promptSaved, setPromptSaved] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ title: '', category: 'company', department: 'all', content: '' });
+  const docFileRef = useRef(null);
 
   const load = async () => {
     const data = await apiFetch('/api/docs');
     setDocs(data.docs || []);
     if (isAdmin) {
-      const s = await apiFetch('/api/admin/settings');
+      const [s, b] = await Promise.all([
+        apiFetch('/api/admin/settings'),
+        apiFetch('/api/admin/backups').catch(() => ({ backups: [] })),
+      ]);
       setSystemPrompt(s.company_system_prompt || '');
+      setMonthlyLimit(String(s.default_monthly_token_limit ?? 2000000));
+      setMaskPii(s.mask_pii_on_cloud !== false);
+      setBackups(b.backups || []);
     }
   };
 
@@ -973,10 +988,71 @@ function KnowledgeBaseView({ isAdmin }) {
   const savePrompt = async () => {
     await apiFetch('/api/admin/settings', {
       method: 'PUT',
-      body: JSON.stringify({ company_system_prompt: systemPrompt }),
+      body: JSON.stringify({
+        company_system_prompt: systemPrompt,
+        default_monthly_token_limit: Number(monthlyLimit) || 0,
+        mask_pii_on_cloud: maskPii,
+      }),
     });
     setPromptSaved(true);
     setTimeout(() => setPromptSaved(false), 2000);
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadMsg('');
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      const res = await apiFetch('/api/admin/docs/upload', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: file.name,
+          fileBase64: dataUrl,
+          department: 'all',
+          category: 'uploaded',
+        }),
+      });
+      setUploadMsg(`Uploaded "${res.title}" (${formatNumber(res.chars)} chars indexed)`);
+      load();
+    } catch (err) {
+      setUploadMsg(err.message || 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const triggerBackup = async () => {
+    try {
+      await apiFetch('/api/admin/backups', { method: 'POST' });
+      load();
+    } catch (err) {
+      setUploadMsg(err.message || 'Backup failed');
+    }
+  };
+
+  const downloadBackup = async (filename) => {
+    const token = getToken();
+    const res = await fetch(`/api/admin/backups/${encodeURIComponent(filename)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const openNew = () => {
@@ -1029,6 +1105,85 @@ function KnowledgeBaseView({ isAdmin }) {
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
             />
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 12,
+                marginTop: 14,
+                paddingTop: 14,
+                borderTop: '1px solid var(--border)',
+              }}
+            >
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Default Monthly Token Limit (0 = Unlimited)
+                </label>
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  step="50000"
+                  value={monthlyLimit}
+                  onChange={(e) => setMonthlyLimit(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 20 }}>
+                <input
+                  id="mask-pii-toggle"
+                  type="checkbox"
+                  checked={maskPii}
+                  onChange={(e) => setMaskPii(e.target.checked)}
+                />
+                <label htmlFor="mask-pii-toggle" style={{ fontSize: 12.5, fontWeight: 500, cursor: 'pointer' }}>
+                  Mask PII (Aadhaar, PAN, Cards) before Cloud APIs
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isAdmin && (
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Encrypted Database Backups</h2>
+                <p className="card-desc">
+                  Automated daily SQLite snapshots (last 7 retained) to prevent data loss.
+                </p>
+              </div>
+              <button className="btn btn-sm" onClick={triggerBackup} type="button">
+                <Database size={13} /> Backup Now
+              </button>
+            </div>
+            {backups.length === 0 ? (
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No backups yet.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {backups.slice(0, 5).map((b) => (
+                  <div
+                    key={b.filename}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <span className="mono">{b.filename}</span>
+                    <div className="row-gap">
+                      <span style={{ color: 'var(--text-muted)' }}>{Math.round(b.size / 1024)} KB</span>
+                      <button className="btn btn-sm" onClick={() => downloadBackup(b.filename)} type="button">
+                        <Download size={12} /> Download
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -1043,15 +1198,38 @@ function KnowledgeBaseView({ isAdmin }) {
               </p>
             </div>
             {isAdmin ? (
-              <button className="btn btn-primary" onClick={openNew} type="button">
-                <Plus size={14} /> Add Document
-              </button>
+              <div className="row-gap">
+                <input
+                  ref={docFileRef}
+                  type="file"
+                  accept=".pdf,.txt,.md,.csv,.json"
+                  style={{ display: 'none' }}
+                  onChange={handleFileUpload}
+                />
+                <button
+                  className="btn"
+                  onClick={() => docFileRef.current?.click()}
+                  disabled={uploading}
+                  type="button"
+                >
+                  <Upload size={14} /> {uploading ? 'Indexing…' : 'Upload PDF / Doc'}
+                </button>
+                <button className="btn btn-primary" onClick={openNew} type="button">
+                  <Plus size={14} /> Add Document
+                </button>
+              </div>
             ) : (
               <span className="badge">
                 <Lock size={11} /> Read-only · Admin Managed
               </span>
             )}
           </div>
+
+          {uploadMsg && (
+            <div className="alert" style={{ marginBottom: 12, fontSize: 12.5 }}>
+              {uploadMsg}
+            </div>
+          )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {docs.map((d) => (

@@ -6,10 +6,12 @@ const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const pdfParse = require('pdf-parse');
 
 const {
   db,
   JWT_SECRET,
+  BACKUP_DIR,
   encryptSecret,
   decryptSecret,
   maskSecret,
@@ -18,10 +20,13 @@ const {
   getSetting,
   setSetting,
   nowIso,
+  createDatabaseBackup,
+  listDatabaseBackups,
 } = require('./db');
 
 const {
   PROVIDER_META,
+  isCloudProvider,
   sanitizeMessages,
   performWebSearch,
   performDeepSearch,
@@ -37,8 +42,105 @@ const {
 const app = express();
 const PORT = Number(process.env.PORT || 3020);
 
-app.use(cors());
+const EXTRA_ORIGINS = String(process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // allow CLI, curl, VS Code extensions
+  if (EXTRA_ORIGINS.includes(origin)) return true;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
+  if (/^https:\/\/([a-z0-9-]+\.)?vervenovatech\.com$/i.test(origin)) return true;
+  return false;
+}
+
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (isAllowedOrigin(origin)) return cb(null, true);
+      return cb(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true,
+  })
+);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
 app.use(express.json({ limit: '15mb' }));
+
+// Login Brute-Force Protection (8 failed attempts / 15 min per IP or email)
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 8;
+const loginAttempts = new Map();
+
+function getClientIp(req) {
+  const fwd = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.ip || 'unknown';
+}
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry) return { blocked: false };
+  const recent = entry.filter((ts) => now - ts < LOGIN_WINDOW_MS);
+  if (recent.length === 0) {
+    loginAttempts.delete(key);
+    return { blocked: false };
+  }
+  loginAttempts.set(key, recent);
+  if (recent.length >= LOGIN_MAX_ATTEMPTS) {
+    const retrySec = Math.ceil((LOGIN_WINDOW_MS - (now - recent[0])) / 1000);
+    return { blocked: true, retrySec };
+  }
+  return { blocked: false };
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const recent = (loginAttempts.get(key) || []).filter((ts) => now - ts < LOGIN_WINDOW_MS);
+  recent.push(now);
+  loginAttempts.set(key, recent);
+}
+
+function clearLoginFailures(key) {
+  loginAttempts.delete(key);
+}
+
+function getMonthStartIso() {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+}
+
+function getMonthlyTokenUsage(userId) {
+  const row = db
+    .prepare('SELECT COALESCE(SUM(total_tokens), 0) AS total FROM usage_logs WHERE user_id = ? AND created_at >= ?')
+    .get(userId, getMonthStartIso());
+  return Number(row?.total || 0);
+}
+
+function getEffectiveTokenLimit(userRow) {
+  if (userRow && userRow.monthly_token_limit !== null && userRow.monthly_token_limit !== undefined) {
+    return Number(userRow.monthly_token_limit);
+  }
+  return Number(getSetting('default_monthly_token_limit', '2000000'));
+}
+
+function checkUserTokenBudget(userId) {
+  const u = db.prepare('SELECT id, role, monthly_token_limit FROM users WHERE id = ?').get(userId);
+  if (!u || u.role === 'admin') return { allowed: true, used: getMonthlyTokenUsage(userId), limit: 0 };
+  const limit = getEffectiveTokenLimit(u);
+  const used = getMonthlyTokenUsage(userId);
+  if (limit > 0 && used >= limit) {
+    return { allowed: false, used, limit };
+  }
+  return { allowed: true, used, limit };
+}
 
 // Helper: Extract bearer token
 function getBearer(req) {
@@ -128,14 +230,30 @@ app.post('/api/auth/login', (req, res) => {
   const password = String(req.body?.password || '');
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
 
+  const ipKey = `ip:${getClientIp(req)}`;
+  const emailKey = `email:${email}`;
+  const ipLimit = checkLoginRateLimit(ipKey);
+  const emailLimit = checkLoginRateLimit(emailKey);
+  if (ipLimit.blocked || emailLimit.blocked) {
+    const retrySec = Math.max(ipLimit.retrySec || 0, emailLimit.retrySec || 0);
+    logAudit(email, 'auth.rate_limited', `Blocked login attempt from ${getClientIp(req)}`);
+    return res.status(429).json({
+      error: `Too many failed login attempts. Try again in ${Math.max(1, Math.ceil(retrySec / 60))} minute(s).`,
+    });
+  }
+
   const user = db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(email);
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    recordLoginFailure(ipKey);
+    recordLoginFailure(emailKey);
     return res.status(401).json({ error: 'Invalid email or password' });
   }
   if (!user.active) {
     return res.status(403).json({ error: 'Your account has been disabled by admin' });
   }
 
+  clearLoginFailures(ipKey);
+  clearLoginFailures(emailKey);
   const token = jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
   logAudit(user.email, 'auth.login', 'Signed in to portal');
 
@@ -153,7 +271,13 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
-  res.json({ user: req.user, maxKeysPerEmployee: Number(getSetting('max_keys_per_employee', '2')) });
+  const budget = checkUserTokenBudget(req.user.id);
+  res.json({
+    user: req.user,
+    maxKeysPerEmployee: Number(getSetting('max_keys_per_employee', '2')),
+    monthlyUsage: budget.used,
+    monthlyLimit: budget.limit,
+  });
 });
 
 app.post('/api/auth/change-password', requireAuth, (req, res) => {
@@ -307,6 +431,53 @@ app.post('/api/admin/docs', requireAuth, requireAdmin, (req, res) => {
   res.status(201).json({ id: Number(info.lastInsertRowid) });
 });
 
+app.post('/api/admin/docs/upload', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const filename = String(req.body?.filename || '').trim();
+    const fileBase64 = String(req.body?.fileBase64 || '').trim();
+    const department = String(req.body?.department || 'all').trim().toLowerCase();
+    const category = String(req.body?.category || 'company').trim();
+    const customTitle = String(req.body?.title || '').trim();
+
+    if (!filename || !fileBase64) {
+      return res.status(400).json({ error: 'File name and file data are required' });
+    }
+
+    const base64Clean = fileBase64.includes(',') ? fileBase64.split(',').pop() : fileBase64;
+    const buffer = Buffer.from(base64Clean, 'base64');
+    if (buffer.length > 10 * 1024 * 1024) {
+      return res.status(400).json({ error: 'File exceeds 10 MB limit' });
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    let extracted = '';
+    if (ext === '.pdf') {
+      const parsed = await pdfParse(buffer);
+      extracted = String(parsed?.text || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    } else if (['.txt', '.md', '.csv', '.json', '.log', '.yaml', '.yml'].includes(ext)) {
+      extracted = buffer.toString('utf8').trim();
+    } else {
+      return res.status(400).json({ error: 'Supported formats: .pdf, .txt, .md, .csv, .json' });
+    }
+
+    if (!extracted) {
+      return res.status(400).json({ error: 'Could not extract readable text from this file (scanned image PDFs need OCR).' });
+    }
+
+    const title = customTitle || path.basename(filename, ext);
+    const info = db
+      .prepare(
+        'INSERT INTO knowledge_docs (title, category, department, content, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(title, category, department, extracted.slice(0, 200000), req.user.email, nowIso());
+
+    logAudit(req.user.email, 'doc.uploaded', `Uploaded ${filename} (${extracted.length} chars) to ${department}`);
+    res.status(201).json({ id: Number(info.lastInsertRowid), title, chars: extracted.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to parse uploaded file' });
+  }
+});
+
 app.put('/api/admin/docs/:id', requireAuth, requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const title = String(req.body?.title || '').trim();
@@ -381,6 +552,16 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Selected model is not available. Contact admin.' });
     }
 
+    const budget = checkUserTokenBudget(req.user.id);
+    if (!budget.allowed) {
+      return res.status(429).json({
+        error: `Monthly token limit reached (${budget.used.toLocaleString()} / ${budget.limit.toLocaleString()} tokens). Contact admin to increase quota.`,
+      });
+    }
+
+    const maskPii = isCloudProvider(providerRow) && getSetting('mask_pii_on_cloud', '1') === '1';
+    const wantStream = Boolean(req.body?.stream);
+
     const ts = nowIso();
     const displayPrompt = userMessage || `Analyze attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
     if (convId) {
@@ -417,7 +598,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       storedUserText = `${tag}\n${displayPrompt}`;
     }
 
-    const { messages: cleanUserArr, hadSecrets } = sanitizeMessages([{ role: 'user', content: storedUserText }]);
+    const { messages: cleanUserArr, hadSecrets } = sanitizeMessages([{ role: 'user', content: storedUserText }], maskPii);
     const safeStoredText = cleanUserArr[0].content;
 
     db.prepare(
@@ -480,14 +661,14 @@ app.post('/api/chat', requireAuth, async (req, res) => {
     if (textFiles.length > 0) {
       const fileBlock = textFiles
         .map((f) => {
-          const safe = sanitizeMessages([{ role: 'user', content: String(f.content).slice(0, 20000) }]).messages[0].content;
+          const safe = sanitizeMessages([{ role: 'user', content: String(f.content).slice(0, 20000) }], maskPii).messages[0].content;
           return `--- File: ${f.name} ---\n${safe}\n--- End File ---`;
         })
         .join('\n\n');
       augmentedUserContent = `${fileBlock}\n\nUser Question: ${displayPrompt}`;
     }
 
-    const sanitizedLatest = sanitizeMessages([{ role: 'user', content: augmentedUserContent }]).messages[0].content;
+    const sanitizedLatest = sanitizeMessages([{ role: 'user', content: augmentedUserContent }], maskPii).messages[0].content;
     const priorHistory = history.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
     const latestUserPayload =
       imageFiles.length > 0
@@ -502,6 +683,108 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       ...priorHistory,
       { role: 'user', content: latestUserPayload },
     ];
+
+    if (wantStream) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+
+      const sendEvent = (obj) => {
+        res.write(`data: ${JSON.stringify(obj)}\n\n`);
+      };
+
+      sendEvent({
+        type: 'meta',
+        conversation_id: convId,
+        sources: contextSources,
+        webSources,
+        webSearchTriggered,
+        mode,
+        redacted_secret: hadSecrets,
+      });
+
+      const upstreamRes = await callUpstreamChat({
+        providerRow,
+        messages: upstreamMessages,
+        stream: true,
+        temperature: mode === 'plan' ? 0.25 : 0.35,
+      });
+
+      const reader = upstreamRes.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+      let fullText = '';
+      let fullReasoning = '';
+      let usageObj = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split(/\r?\n/);
+        sseBuffer = lines.pop() || '';
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line || !line.startsWith('data:')) continue;
+          const payloadStr = line.slice(5).trim();
+          if (payloadStr === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(payloadStr);
+            if (parsed.usage) usageObj = parsed.usage;
+            const delta = parsed?.choices?.[0]?.delta || {};
+            if (delta.reasoning_content) {
+              fullReasoning += delta.reasoning_content;
+              sendEvent({ type: 'reasoning', content: delta.reasoning_content });
+            }
+            if (delta.content) {
+              fullText += delta.content;
+              sendEvent({ type: 'delta', content: delta.content });
+            }
+          } catch {
+            // ignore partial JSON chunks
+          }
+        }
+      }
+
+      let finalReply = fullText || 'No response returned from provider.';
+      const rMatch = finalReply.match(/<reasoning>([\s\S]*?)<\/reasoning>/i);
+      if (rMatch) {
+        fullReasoning = (fullReasoning ? `${fullReasoning}\n` : '') + rMatch[1].trim();
+        finalReply = finalReply.replace(rMatch[0], '').trim();
+      }
+
+      const promptTokens = usageObj?.prompt_tokens ?? estimateTokens(JSON.stringify(upstreamMessages));
+      const completionTokens = usageObj?.completion_tokens ?? estimateTokens(finalReply);
+
+      db.prepare(
+        'INSERT INTO messages (conversation_id, role, content, model_slug, tokens, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(convId, 'assistant', finalReply, modelSlug, completionTokens, nowIso());
+
+      recordUsage({
+        userId: req.user.id,
+        apiKeyId: null,
+        source: 'portal_chat',
+        providerType: providerRow.provider_type,
+        modelSlug,
+        promptTokens,
+        completionTokens,
+      });
+
+      sendEvent({
+        type: 'done',
+        conversation_id: convId,
+        reply: finalReply,
+        reasoning: fullReasoning.trim(),
+        sources: contextSources,
+        webSources,
+        webSearchTriggered,
+        mode,
+        redacted_secret: hadSecrets,
+        usage: { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens },
+      });
+      res.end();
+      return;
+    }
 
     const upstreamRes = await callUpstreamChat({
       providerRow,
@@ -582,13 +865,23 @@ app.post('/v1/chat/completions', requireEmployeeApiKey, async (req, res) => {
       });
     }
 
+    const budget = checkUserTokenBudget(req.apiKey.user_id);
+    if (!budget.allowed) {
+      return res.status(429).json({
+        error: {
+          message: `Monthly token limit reached (${budget.used.toLocaleString()} / ${budget.limit.toLocaleString()} tokens). Contact admin.`,
+        },
+      });
+    }
+
+    const maskPii = isCloudProvider(providerRow) && getSetting('mask_pii_on_cloud', '1') === '1';
     const incomingMessages = Array.isArray(req.body?.messages) ? req.body.messages : [];
     const strippedMessages = incomingMessages.map((m) => {
       if (!m || typeof m !== 'object') return m;
       const { reasoning_content, reasoning, ...rest } = m;
       return rest;
     });
-    const { messages: cleanMessages } = sanitizeMessages(strippedMessages);
+    const { messages: cleanMessages } = sanitizeMessages(strippedMessages, maskPii);
     const stream = Boolean(req.body?.stream);
 
     const companyPrompt = getSetting('company_system_prompt', '');
@@ -708,16 +1001,18 @@ app.get('/api/admin/overview', requireAuth, requireAdmin, async (req, res) => {
 
 // Admin: Employees CRUD
 app.get('/api/admin/employees', requireAuth, requireAdmin, (req, res) => {
+  const monthStart = getMonthStartIso();
   const rows = db
     .prepare(
-      `SELECT u.id, u.name, u.email, u.role, u.department, u.active, u.created_at,
+      `SELECT u.id, u.name, u.email, u.role, u.department, u.active, u.monthly_token_limit, u.created_at,
               (SELECT COUNT(*) FROM api_keys k WHERE k.user_id = u.id AND k.active = 1) AS active_keys,
               (SELECT COALESCE(SUM(ul.total_tokens), 0) FROM usage_logs ul WHERE ul.user_id = u.id) AS total_tokens,
+              (SELECT COALESCE(SUM(ul.total_tokens), 0) FROM usage_logs ul WHERE ul.user_id = u.id AND ul.created_at >= ?) AS monthly_tokens,
               (SELECT COUNT(*) FROM usage_logs ul WHERE ul.user_id = u.id) AS total_requests
        FROM users u
        ORDER BY u.id ASC`
     )
-    .all();
+    .all(monthStart);
   res.json({ employees: rows });
 });
 
@@ -727,6 +1022,10 @@ app.post('/api/admin/employees', requireAuth, requireAdmin, (req, res) => {
   const password = String(req.body?.password || '');
   const department = String(req.body?.department || 'general').trim().toLowerCase();
   const role = req.body?.role === 'admin' ? 'admin' : 'employee';
+  const monthlyLimit =
+    req.body?.monthly_token_limit !== undefined && req.body?.monthly_token_limit !== ''
+      ? Math.max(0, Number(req.body.monthly_token_limit) || 0)
+      : null;
 
   if (!name || !email || password.length < 6) {
     return res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required' });
@@ -737,9 +1036,9 @@ app.post('/api/admin/employees', requireAuth, requireAdmin, (req, res) => {
 
   const info = db
     .prepare(
-      'INSERT INTO users (name, email, password_hash, role, department, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)'
+      'INSERT INTO users (name, email, password_hash, role, department, active, monthly_token_limit, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
     )
-    .run(name, email, bcrypt.hashSync(password, 10), role, department, nowIso());
+    .run(name, email, bcrypt.hashSync(password, 10), role, department, monthlyLimit, nowIso());
 
   logAudit(req.user.email, 'employee.created', `Created ${role} account ${email} (${department})`);
   res.status(201).json({ id: Number(info.lastInsertRowid) });
@@ -755,16 +1054,23 @@ app.patch('/api/admin/employees/:id', requireAuth, requireAdmin, (req, res) => {
     req.body?.department !== undefined ? String(req.body.department).trim().toLowerCase() : target.department;
   const role = req.body?.role !== undefined ? (req.body.role === 'admin' ? 'admin' : 'employee') : target.role;
   const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : target.active;
+  const monthlyLimit =
+    req.body?.monthly_token_limit !== undefined
+      ? req.body.monthly_token_limit === '' || req.body.monthly_token_limit === null
+        ? null
+        : Math.max(0, Number(req.body.monthly_token_limit) || 0)
+      : target.monthly_token_limit;
 
   if (id === req.user.id && active === 0) {
     return res.status(400).json({ error: 'You cannot disable your own admin account' });
   }
 
-  db.prepare('UPDATE users SET name = ?, department = ?, role = ?, active = ? WHERE id = ?').run(
+  db.prepare('UPDATE users SET name = ?, department = ?, role = ?, active = ?, monthly_token_limit = ? WHERE id = ?').run(
     name,
     department,
     role,
     active,
+    monthlyLimit,
     id
   );
 
@@ -927,11 +1233,13 @@ app.delete('/api/admin/providers/:id', requireAuth, requireAdmin, (req, res) => 
   res.json({ ok: true });
 });
 
-// Admin: Settings (System prompt & max keys per employee)
+// Admin: Settings (System prompt, max keys, monthly token limit, PII masking)
 app.get('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
   res.json({
     company_system_prompt: getSetting('company_system_prompt', ''),
     max_keys_per_employee: Number(getSetting('max_keys_per_employee', '2')),
+    default_monthly_token_limit: Number(getSetting('default_monthly_token_limit', '2000000')),
+    mask_pii_on_cloud: getSetting('mask_pii_on_cloud', '1') === '1',
   });
 });
 
@@ -943,8 +1251,37 @@ app.put('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
     const n = Math.max(1, Math.min(5, Number(req.body.max_keys_per_employee) || 2));
     setSetting('max_keys_per_employee', String(n));
   }
-  logAudit(req.user.email, 'settings.updated', 'Updated company AI settings / system prompt');
+  if (req.body?.default_monthly_token_limit !== undefined) {
+    const lim = Math.max(0, Number(req.body.default_monthly_token_limit) || 0);
+    setSetting('default_monthly_token_limit', String(lim));
+  }
+  if (req.body?.mask_pii_on_cloud !== undefined) {
+    setSetting('mask_pii_on_cloud', req.body.mask_pii_on_cloud ? '1' : '0');
+  }
+  logAudit(req.user.email, 'settings.updated', 'Updated company AI settings / governance controls');
   res.json({ ok: true });
+});
+
+// Admin: Database Backups
+app.get('/api/admin/backups', requireAuth, requireAdmin, (req, res) => {
+  res.json({ backups: listDatabaseBackups() });
+});
+
+app.post('/api/admin/backups', requireAuth, requireAdmin, (req, res) => {
+  try {
+    const info = createDatabaseBackup('manual');
+    res.status(201).json({ backup: info });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Backup failed' });
+  }
+});
+
+app.get('/api/admin/backups/:filename', requireAuth, requireAdmin, (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName.endsWith('.db')) return res.status(400).json({ error: 'Invalid backup file' });
+  const fullPath = path.join(BACKUP_DIR, safeName);
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'Backup not found' });
+  res.download(fullPath, safeName);
 });
 
 // Admin: Audit Logs
