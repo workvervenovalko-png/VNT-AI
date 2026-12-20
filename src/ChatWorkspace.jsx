@@ -30,6 +30,16 @@ const MODES = [
   { id: 'plan', label: 'Plan', icon: ListChecks, hint: 'Structured action plan & checklist' },
 ];
 
+function formatSimpleModelName(m) {
+  const raw = String(m?.display_name || m?.model_slug || '').trim();
+  return raw
+    .replace(/^Groq\s+Flagship\s*\(([^)]+)\)$/i, '$1')
+    .replace(/^Groq\s+/i, '')
+    .replace(/^Google\s+/i, '')
+    .replace(/^Local\s+Docker\s*\(([^)]+)\)$/i, '$1 (Local)')
+    .trim();
+}
+
 function CopyButton({ text, label = 'Copy' }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = async () => {
@@ -629,14 +639,14 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
           >
             <Cpu size={13} className="vnt-model-trigger-icon" />
             <span className="vnt-model-trigger-name">
-              {currentModel?.display_name || 'Select model'}
+              {currentModel ? formatSimpleModelName(currentModel) : 'Select model'}
             </span>
             <ChevronDown size={13} className={`vnt-model-chev ${modelMenuOpen ? 'is-open' : ''}`} />
           </button>
 
           {modelMenuOpen && (
-            <div className={`vnt-model-menu ${messages.length > 0 ? 'open-up' : 'open-down'}`}>
-              <div className="vnt-model-menu-head">Select AI Model</div>
+            <div className="vnt-model-menu open-up">
+              <div className="vnt-model-menu-head">Select Model</div>
               {models.map((m) => {
                 const isSelected = m.model_slug === selectedModel;
                 const isLocal = m.provider_type === 'ollama' || m.provider_type === 'openai_compat';
@@ -654,10 +664,7 @@ export default function ChatWorkspace({ user, models, modelsLoading = false, onB
                       <Cpu size={13} />
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div className="vnt-model-opt-title">{m.display_name}</div>
-                      <div className="vnt-model-opt-sub">
-                        {m.provider_label} · <code className="mono">{m.model_slug}</code>
-                      </div>
+                      <div className="vnt-model-opt-title">{formatSimpleModelName(m)}</div>
                     </div>
                     {isSelected && <Check size={14} className="vnt-model-check" />}
                   </button>
